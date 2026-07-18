@@ -1,0 +1,113 @@
+import { Request, Response } from "express";
+import catchAsync from "../utils/helper/catchAsync";
+import { CreateProductDto } from "../utils/dtos/dtos/product.dto";
+import productServices from "../services/product.services";
+import { MESSAGES } from "../utils/helper/constants/messages";
+import { StatusCode } from "../utils/helper/constants/enum";
+import roleModel from "../models/role.model";
+
+import { uploadImageToCloudinary, deleteImageFromCloudinary } from "../utils/helper/cloudinary";
+
+const addProduct = catchAsync(async (req: Request, res: Response) => {
+    const body: CreateProductDto = req.body;
+    let uploadedImages: {url: string, public_id: string}[] = [];
+    
+    // If files are uploaded (via upload.array('images')), upload them to Cloudinary
+    if (req.files && Array.isArray(req.files)) {
+        const uploadPromises = req.files.map(file => uploadImageToCloudinary(file.buffer, "ecommerce/products"));
+        uploadedImages = await Promise.all(uploadPromises);
+        
+        // Map URLs to the expected productImages format
+        body.productImages = uploadedImages.map((img, index) => ({
+            url: img.url,
+            isPrimary: index === 0 // Make the first image primary by default
+        }));
+    }
+
+    try {
+        const addedProduct = await productServices.addProduct(body);
+        res.status(StatusCode.CREATED).json({ success: true, message: MESSAGES.PRODUCT_ADDED_SUCCESSFULLY, data: addedProduct });
+    } catch (error) {
+        if (uploadedImages.length > 0) {
+            for (const img of uploadedImages) {
+                await deleteImageFromCloudinary(img.public_id).catch(() => {}); // silent fail on cleanup
+            }
+        }
+        throw error;
+    }
+});
+
+const getAllProduct = catchAsync(async (req: Request, res: Response) => {
+    const query = req.query;
+    let isAdminUser = false;
+    if (req.user) {
+        const role = await roleModel.findById(req.user.userRole);
+        if (role && role.roleName.toLowerCase() === "admin") {
+            isAdminUser = true;
+        }
+    }
+    const allProducts = await productServices.getAllProduct(query, isAdminUser);
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ALL_PRODUCTS_FETCHED_SUCCESSFULLY, data: allProducts });
+});
+
+const getProductById = catchAsync(async (req: Request, res: Response) => {
+    const { _id } = req.params;
+    let isAdminUser = false;
+    if (req.user) {
+        const role = await roleModel.findById(req.user.userRole);
+        if (role && role.roleName.toLowerCase() === "admin") {
+            isAdminUser = true;
+        }
+    }
+    const productById = await productServices.getProductById(_id as string, isAdminUser);
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.PRODUCT_FETCHED_SUCCESSFULLY, data: productById });
+});
+
+const getRelatedProducts = catchAsync(async (req: Request, res: Response) => {
+    const { categoryId, currentProductId } = req.params;
+    const relatedProducts = await productServices.getRelatedProducts(categoryId as string, currentProductId as string);
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.RELATED_PRODUCTS_FETCHED_SUCCESSFULLY, data: relatedProducts });
+});
+
+const getNewArrivals = catchAsync(async (req: Request, res: Response) => {
+    const newArrivals = await productServices.getNewArrivals();
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.NEW_ARRIVALS_FETCHED_SUCCESSFULLY, data: newArrivals });
+});
+
+const getTopSelling = catchAsync(async (req: Request, res: Response) => {
+    const topSelling = await productServices.getTopSelling();
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.TOP_SELLING_PRODUCTS_FETCHED_SUCCESSFULLY, data: topSelling });
+});
+
+const updateProduct = catchAsync(async (req: Request, res: Response) => {
+    const { _id } = req.params;
+    const updateData = req.body;
+    const updatedProduct = await productServices.updateProduct(_id as string, updateData);
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.PRODUCT_UPDATED_SUCCESSFULLY, data: updatedProduct });
+});
+
+const deleteProduct = catchAsync(async (req: Request, res: Response) => {
+    const { _id } = req.params;
+    const deletedProduct = await productServices.deleteProduct(_id as string);
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.PRODUCT_DELETED_SUCCESSFULLY, data: deletedProduct });
+});
+
+const updateStatus = catchAsync(async (req: Request, res: Response) => {
+    const { _id } = req.params;
+    const { status } = req.body;
+    const updatedProduct = await productServices.updateStatus(_id as string, status);
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.PRODUCT_STATUS_UPDATED_SUCCESSFULLY, data: updatedProduct });
+});
+
+export default {
+    addProduct,
+    getAllProduct,
+    getProductById,
+    getRelatedProducts,
+    getNewArrivals,
+    getTopSelling,
+    updateProduct,
+    deleteProduct,
+    updateStatus
+}
+
