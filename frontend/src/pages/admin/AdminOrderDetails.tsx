@@ -1,0 +1,142 @@
+import { useState, useEffect } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { ArrowLeft, Package, User, MapPin, CreditCard } from 'lucide-react';
+import { toast } from 'react-hot-toast';
+import api from '../../services/api';
+
+const AdminOrderDetails = () => {
+  const { id } = useParams<{ id: string }>();
+  const [order, setOrder] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchOrder = async () => {
+      try {
+        const res = await api.get(`/orders/${id}`);
+        setOrder(res.data.data);
+      } catch (error: any) {
+        toast.error(error.response?.data?.message || 'Failed to load order details');
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchOrder();
+  }, [id]);
+
+  if (loading) return <div style={{ padding: '32px', textAlign: 'center' }}>Loading order details...</div>;
+  if (!order) return <div style={{ padding: '32px', textAlign: 'center' }}>Order not found.</div>;
+
+  return (
+    <div className="admin-order-details">
+      <div className="flex items-center gap-md" style={{ marginBottom: '24px' }}>
+        <Link to="/admin/orders" className="btn btn-outline" style={{ padding: '8px' }}>
+          <ArrowLeft size={20} />
+        </Link>
+        <h1 style={{ fontSize: '1.5rem' }}>Order #{order._id.substring(order._id.length - 8).toUpperCase()}</h1>
+        <span style={{ padding: '4px 12px', borderRadius: '40px', fontSize: '0.875rem', backgroundColor: order.orderStatus === 'Pending' ? '#fef3c7' : '#d1fae5', color: order.orderStatus === 'Pending' ? '#d97706' : '#059669' }}>
+          {order.orderStatus}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-lg">
+        {/* Left Column: Products */}
+        <div className="col-span-2">
+          <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
+            <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Package size={20} /> Order Items
+            </h3>
+            <div className="flex flex-col gap-md">
+              {order.products.map((item: any) => (
+                <div key={item._id} className="flex gap-md" style={{ paddingBottom: '16px', borderBottom: '1px solid var(--color-gray-100)' }}>
+                  <img src={item.productId?.productImages?.[0]?.url || 'https://placehold.co/80x80'} alt={item.productName} style={{ width: '80px', height: '80px', borderRadius: '8px', objectFit: 'cover' }} />
+                  <div style={{ flex: 1 }}>
+                    <h4 style={{ fontWeight: 500 }}>{item.productName}</h4>
+                    <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem' }}>
+                      Color: {item.colorName} | Size: {item.sizeName}
+                    </p>
+                    <div className="flex justify-between items-center" style={{ marginTop: '8px' }}>
+                      <span>Qty: {item.quantityOrderedByUser}</span>
+                      <span style={{ fontWeight: 600 }}>${item.variantPrice.toFixed(2)}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            
+            <div className="flex flex-col gap-sm" style={{ marginTop: '24px', borderTop: '1px solid var(--color-gray-100)', paddingTop: '16px' }}>
+              <div className="flex justify-between" style={{ color: 'var(--color-gray-500)' }}>
+                <span>Subtotal</span>
+                <span>${order.subtotal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between" style={{ color: 'var(--color-gray-500)' }}>
+                <span>Discount</span>
+                <span>-${order.totalDiscount.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between" style={{ color: 'var(--color-gray-500)' }}>
+                <span>Tax</span>
+                <span>${order.tax.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between" style={{ fontWeight: 600, fontSize: '1.125rem', marginTop: '8px', color: 'var(--color-black)' }}>
+                <span>Total</span>
+                <span>${order.total.toFixed(2)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Customer & Shipping */}
+        <div className="col-span-1 flex flex-col gap-lg">
+          <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
+            <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <User size={20} /> Customer
+            </h3>
+            <p style={{ fontWeight: 500 }}>{order.userId?.userName || 'Guest'}</p>
+            <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem' }}>{order.userId?.userEmail || 'N/A'}</p>
+            <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem', marginTop: '8px' }}>
+              Order placed on {new Date(order.createdAt).toLocaleDateString()}
+            </p>
+          </div>
+
+          <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
+            <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <MapPin size={20} /> Shipping Address
+            </h3>
+            {order.shippingAddress ? (
+              <>
+                <p style={{ fontWeight: 500 }}>{order.shippingAddress.userName}</p>
+                <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem', marginTop: '4px' }}>
+                  {order.shippingAddress.street}<br />
+                  {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.zipcode}<br />
+                  {order.shippingAddress.country}
+                </p>
+                <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem', marginTop: '8px' }}>
+                  Phone: {order.shippingAddress.phone}
+                </p>
+              </>
+            ) : (
+              <p style={{ color: 'var(--color-gray-500)' }}>Address not found</p>
+            )}
+          </div>
+
+          <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
+            <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <CreditCard size={20} /> Payment
+            </h3>
+            <div className="flex justify-between items-center" style={{ marginBottom: '8px' }}>
+              <span style={{ color: 'var(--color-gray-500)' }}>Method</span>
+              <span style={{ fontWeight: 500 }}>{order.paymentMethod}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span style={{ color: 'var(--color-gray-500)' }}>Status</span>
+              <span style={{ padding: '2px 8px', borderRadius: '40px', fontSize: '0.75rem', backgroundColor: order.paymentStatus === 'Paid' ? '#d1fae5' : '#fef3c7', color: order.paymentStatus === 'Paid' ? '#10b981' : '#d97706' }}>
+                {order.paymentStatus}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default AdminOrderDetails;

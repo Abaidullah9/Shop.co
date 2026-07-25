@@ -24,8 +24,12 @@ const registerUser = catchAsync(async(req : Request,res : Response)=>{
 })
 
 const loginUser = catchAsync(async(req : Request,res : Response)=>{
-    const {userEmail,userPassword}= req.body;
+    const {userEmail,userPassword, loginType}= req.body;
     const result = await userServices.loginUser(userEmail,userPassword);
+    
+    if (loginType === 'Admin' && result.role?.roleName !== 'Admin') {
+        throw new AppError("Access denied. You do not have admin privileges.", StatusCode.FORBIDDEN);
+    }
     
     helperFunctions.setTokenCookies(res, result.accessToken, result.refreshToken);
 
@@ -61,7 +65,8 @@ const updateRole = catchAsync(async(req : Request,res : Response)=>{
 })
 
 const getAllUser = catchAsync(async(req : Request,res : Response)=>{
-    const result = await userServices.getAllUser();
+    const query = req.query as { page?: string; limit?: string };
+    const result = await userServices.getAllUser(query);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ALL_USERS_FETCHED_SUCCESSFULLY, data: result });
 })
 

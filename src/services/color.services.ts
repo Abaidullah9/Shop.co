@@ -1,3 +1,5 @@
+import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
 import colorModel from "../models/color.model";
 import { CreateColorDto } from "../utils/dtos/dtos/color.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
@@ -18,19 +20,19 @@ const getColorById = async (_id: string) => {
 }
 
 const updateColor = async (_id: string, updateData: Partial<CreateColorDto>) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const updatedColor = await colorModel.findByIdAndUpdate(_id, updateData, { new: true });
-    if (!updatedColor) throw new Error(MESSAGES.COLOR_NOT_FOUND);
+    if (!updatedColor) throw new AppError(MESSAGES.COLOR_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedColor;
 }
 
 const deleteColor = async (_id: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const deletedColor = await colorModel.findByIdAndDelete(_id);
-    if (!deletedColor) throw new Error(MESSAGES.COLOR_NOT_FOUND);
+    if (!deletedColor) throw new AppError(MESSAGES.COLOR_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return deletedColor;
 }

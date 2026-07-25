@@ -10,224 +10,273 @@ import { MESSAGES } from "../utils/helper/constants/messages";
 import { OrderStatus, CouponType, DiscountType, ApplyOnType, OrderPaymentStatus } from "../utils/helper/constants/enum";
 import mongoose, { ClientSession } from "mongoose";
 import couponServices from "./coupon.services";
+import userModel from "../models/user.model";
+import { sendOrderConfirmation } from "../utils/helper/email.services";
 
 import paymentServices from "./payment.services";
-import { PaymentStatus } from "../utils/helper/constants/enum";
-import { processOrderRefund, handleStockTransition, deactivateIfOutOfStock } from "../utils/helper/service.helpers";
+import { PaymentStatus, StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
+import { executeTransaction, processOrderRefund, handleStockTransition, deactivateIfOutOfStock } from "../utils/helper/service.helpers";
 const addOrder = async (userId: string | undefined, uuid: string | undefined, orderData: CreateOrderDto) => {
     const session = await mongoose.startSession();
 
     try {
-        const result = await session.withTransaction(async () => {
+        const result = await executeTransaction(session, async () => {
             // 0. Idempotency guard — if caller sent a key and an order already exists, return it
-        if (orderData.idempotencyKey) {
-            try {
-                const existingOrder = await orderModel.findOne({ idempotencyKey: orderData.idempotencyKey, isDeleted: false }).session(session);
-                if (existingOrder) return existingOrder;
-            } catch (error: unknown) {
-                // Ignore query error, let uniqueness index handle it
-            }
-        }
-
-        const allowedPaymentMethods = ["Stripe", "COD", "Cash on Delivery"];
-        if (!allowedPaymentMethods.includes(orderData.paymentMethod)) {
-            throw new Error(MESSAGES.INVALID_PAYMENT_METHOD);
-        }
-
-        // 1. Fetch Cart (lazy fallback: userId first, then uuid)
-        if (!userId && !uuid) throw new Error(MESSAGES.MISSING_CART_IDENTIFIER);
-
-        let cart = userId ? await cartModel.findOne({ userId }).session(session) : null;
-        if (!cart && uuid) {
-            cart = await cartModel.findOne({ uuid }).session(session);
-        }
-        if (!cart || cart.products.length === 0) throw new Error(MESSAGES.CART_IS_EMPTY);
-
-        // 2. Fetch Active Sales
-        const activeSales = await saleModel.find({
-            isActive: true,
-            startDate: { $lte: new Date() },
-            endDate: { $gte: new Date() }
-        }).session(session);
-
-        // 3. Process Cart Items — apply sales, atomically decrement stock in one pass
-        let baseSubtotal = 0;
-        let totalDiscountFromSales = 0;
-        const orderProducts = [];
-
-        for (const item of cart.products) {
-            const product = await productModel.findById(item.productId).session(session);
-            if (!product || !product.isActive) throw new Error(MESSAGES.PRODUCT_UNAVAILABLE);
-
-            const variant = await productVariantModel.findById(item.productVariantStockId).session(session);
-            if (!variant || !variant.isActive) throw new Error(MESSAGES.VARIANT_UNAVAILABLE);
-
-            if (variant.productId.toString() !== product._id.toString()) {
-                throw new Error(MESSAGES.VARIANT_MISMATCH);
-            }
-
-            let itemPrice = variant.variantPrice; // use fresh price instead of item.variantPrice
-            let bestDiscountAmt = 0;
-
-            // Apply Sale Logic
-            for (const sale of activeSales) {
-                let applies = false;
-                if (sale.applyOn === ApplyOnType.PRODUCT && sale.productIds?.some(id => id.toString() === product._id.toString())) applies = true;
-                if (sale.applyOn === ApplyOnType.CATEGORY && sale.categoryIds?.some(id => id.toString() === product.categoryId.toString())) applies = true;
-                if (sale.applyOn === ApplyOnType.BRAND && sale.brandIds?.some(id => id.toString() === product.brandId.toString())) applies = true;
-                if (sale.applyOn === ApplyOnType.EVERYTHING) applies = true;
-
-                if (applies) {
-                    let discountAmt = 0;
-                    if (sale.discountType === DiscountType.FIXED) {
-                        discountAmt = sale.discountValue;
-                    } else if (sale.discountType === DiscountType.PERCENTAGE) {
-                        discountAmt = itemPrice * (sale.discountValue / 100);
-                    }
-                    if (discountAmt > bestDiscountAmt) bestDiscountAmt = discountAmt;
+            if (orderData.idempotencyKey) {
+                try {
+                    const existingOrder = await orderModel.findOne({ idempotencyKey: orderData.idempotencyKey, isDeleted: false }).session(session);
+                    if (existingOrder) return existingOrder;
+                } catch (error: unknown) {
+                    // Ignore query error, let uniqueness index handle it
                 }
             }
 
-            // Cap sale discount to not exceed item price
-            if (bestDiscountAmt > itemPrice) bestDiscountAmt = itemPrice;
-            const finalItemPrice = itemPrice - bestDiscountAmt;
-
-            baseSubtotal += (finalItemPrice * item.quantityOrderedByUser);
-            totalDiscountFromSales += (bestDiscountAmt * item.quantityOrderedByUser);
-
-            if (!item.productName || !item.productImage || !item.colorName || !item.sizeName) {
-                throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+            const allowedPaymentMethods = ["Stripe", "COD", "Cash on Delivery"];
+            if (!allowedPaymentMethods.includes(orderData.paymentMethod)) {
+                throw new AppError(MESSAGES.INVALID_PAYMENT_METHOD, StatusCode.BAD_REQUEST);
             }
 
-            // Atomic stock decrement (merged — no separate step 7)
-            const updatedVariant = await productVariantModel.findOneAndUpdate(
-                {
-                    _id: item.productVariantStockId,
-                    stockQuantity: { $gte: item.quantityOrderedByUser }
-                },
-                { $inc: { stockQuantity: -item.quantityOrderedByUser } },
-                { session, new: true }
-            );
-            if (!updatedVariant) {
-                throw new Error(MESSAGES.INSUFFICIENT_STOCK);
+            // 1. Fetch Cart (lazy fallback: userId first, then uuid)
+            if (!userId && !uuid) throw new AppError(MESSAGES.MISSING_CART_IDENTIFIER, StatusCode.BAD_REQUEST);
+
+            let cart = userId ? await cartModel.findOne({ userId }).session(session) : null;
+            if (!cart && uuid) {
+                cart = await cartModel.findOne({ uuid }).session(session);
             }
-            await deactivateIfOutOfStock(updatedVariant, session);
+            if (!cart || cart.products.length === 0) throw new AppError(MESSAGES.CART_IS_EMPTY, StatusCode.BAD_REQUEST);
 
-            await productModel.findByIdAndUpdate(
-                item.productId,
-                { $inc: { totalSold: item.quantityOrderedByUser } },
-                { session }
-            );
+            // 2. Fetch Active Sales
+            const activeSales = await saleModel.find({
+                isActive: true,
+                startDate: { $lte: new Date() },
+                endDate: { $gte: new Date() }
+            }).session(session);
 
-            orderProducts.push({
-                productId: item.productId as mongoose.Types.ObjectId,
-                productVariantStockId: item.productVariantStockId as mongoose.Types.ObjectId,
-                productName: item.productName,
-                productImage: item.productImage,
-                colorName: item.colorName,
-                sizeName: item.sizeName,
-                originalPrice: itemPrice,
-                saleDiscount: bestDiscountAmt,
-                variantPrice: finalItemPrice,
-                quantityOrderedByUser: item.quantityOrderedByUser,
-                subtotal: finalItemPrice * item.quantityOrderedByUser
-            });
-        }
+            // 3. Process Cart Items — apply sales, atomically decrement stock in one pass
+            let baseSubtotal = 0;
+            let totalDiscountFromSales = 0;
+            const orderProducts = [];
 
-        // 4. Apply Coupon Logic
-        let totalDiscount = 0;
-        let appliedCoupon = null;
+            for (const item of cart.products) {
+                const product = await productModel.findById(item.productId).session(session);
+                if (!product || !product.isActive) throw new AppError(MESSAGES.PRODUCT_UNAVAILABLE, StatusCode.NOT_FOUND);
 
-        if (orderData.couponCode) {
-            const res = await couponServices.validateCoupon(orderData.couponCode, baseSubtotal, session, userId, uuid);
-            totalDiscount = res.totalDiscount;
-            appliedCoupon = res.coupon;
-        }
+                const variant = await productVariantModel.findById(item.productVariantStockId).session(session);
+                if (!variant || !variant.isActive) throw new AppError(MESSAGES.VARIANT_UNAVAILABLE, StatusCode.NOT_FOUND);
 
-        // 5. Calculate Final Total (0% tax, $0 shipping)
-        const tax = 0;
-        const shippingFee = 0;
-        const total = baseSubtotal - totalDiscount + tax + shippingFee;
+                if (variant.productId.toString() !== product._id.toString()) {
+                    throw new AppError(MESSAGES.VARIANT_MISMATCH, StatusCode.BAD_REQUEST);
+                }
 
-        // 6. Create Order
-        const newOrderData: Partial<IOrder> = {
-            products: orderProducts,
-            subtotal: baseSubtotal,
-            discountFromSales: totalDiscountFromSales,
-            totalDiscount,
-            tax,
-            shippingFee,
-            total,
-            shippingAddress: orderData.shippingAddress,
-            paymentMethod: orderData.paymentMethod,
-            orderStatus: OrderStatus.PENDING,
-            isDeleted: false
-        };
-        if (orderData.idempotencyKey) {
-            newOrderData.idempotencyKey = orderData.idempotencyKey;
-        }
-        if (appliedCoupon) {
-            newOrderData.coupon = {
-                couponId: appliedCoupon._id as mongoose.Types.ObjectId,
-                couponCode: appliedCoupon.couponCode,
-                couponDiscount: totalDiscount
+                let itemPrice = variant.variantPrice; // use fresh price instead of item.variantPrice
+                let bestDiscountAmt = 0;
+
+                // Apply Sale Logic
+                for (const sale of activeSales) {
+                    let applies = false;
+                    if (sale.applyOn === ApplyOnType.PRODUCT && sale.productIds?.some(id => id.toString() === product._id.toString())) applies = true;
+                    if (sale.applyOn === ApplyOnType.CATEGORY && sale.categoryIds?.some(id => id.toString() === product.categoryId.toString())) applies = true;
+                    if (sale.applyOn === ApplyOnType.BRAND && sale.brandIds?.some(id => id.toString() === product.brandId.toString())) applies = true;
+                    if (sale.applyOn === ApplyOnType.EVERYTHING) applies = true;
+
+                    if (applies) {
+                        let discountAmt = 0;
+                        if (sale.discountType === DiscountType.FIXED) {
+                            discountAmt = sale.discountValue;
+                        } else if (sale.discountType === DiscountType.PERCENTAGE) {
+                            discountAmt = itemPrice * (sale.discountValue / 100);
+                        }
+                        if (discountAmt > bestDiscountAmt) bestDiscountAmt = discountAmt;
+                    }
+                }
+
+                // Cap sale discount to not exceed item price
+                if (bestDiscountAmt > itemPrice) bestDiscountAmt = itemPrice;
+                const finalItemPrice = itemPrice - bestDiscountAmt;
+
+                baseSubtotal += (finalItemPrice * item.quantityOrderedByUser);
+                totalDiscountFromSales += (bestDiscountAmt * item.quantityOrderedByUser);
+
+                if (!item.productName || !item.productImage || !item.colorName || !item.sizeName) {
+                    throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
+                }
+
+
+
+                orderProducts.push({
+                    productId: item.productId as mongoose.Types.ObjectId,
+                    productVariantStockId: item.productVariantStockId as mongoose.Types.ObjectId,
+                    productName: item.productName,
+                    productImage: item.productImage,
+                    colorName: item.colorName,
+                    sizeName: item.sizeName,
+                    originalPrice: itemPrice,
+                    saleDiscount: bestDiscountAmt,
+                    variantPrice: finalItemPrice,
+                    quantityOrderedByUser: item.quantityOrderedByUser,
+                    subtotal: finalItemPrice * item.quantityOrderedByUser
+                });
+            }
+
+            // 4. Apply Coupon Logic
+            let totalDiscount = 0;
+            let appliedCoupon = null;
+
+            if (orderData.couponCode) {
+                const res = await couponServices.validateCoupon(orderData.couponCode, baseSubtotal, session, userId, uuid);
+                totalDiscount = res.totalDiscount;
+                appliedCoupon = res.coupon;
+            }
+
+            // 4.5. Pass 2: Atomic Stock Decrements (Writes)
+            for (const item of cart.products) {
+                const updatedVariant = await productVariantModel.findOneAndUpdate(
+                    {
+                        _id: item.productVariantStockId,
+                        stockQuantity: { $gte: item.quantityOrderedByUser }
+                    },
+                    { $inc: { stockQuantity: -item.quantityOrderedByUser } },
+                    { session, new: true }
+                );
+                if (!updatedVariant) {
+                    throw new AppError(MESSAGES.INSUFFICIENT_STOCK, StatusCode.BAD_REQUEST);
+                }
+                await deactivateIfOutOfStock(updatedVariant, session);
+
+                await productModel.findByIdAndUpdate(
+                    item.productId,
+                    { $inc: { totalSold: item.quantityOrderedByUser } },
+                    { session }
+                );
+            }
+
+            // 5. Calculate Final Total (0% tax, $0 shipping)
+            const tax = 0;
+            const shippingFee = 0;
+            const total = baseSubtotal - totalDiscount + tax + shippingFee;
+
+            // 6. Create Order
+            const newOrderData: Partial<IOrder> = {
+                products: orderProducts,
+                subtotal: baseSubtotal,
+                discountFromSales: totalDiscountFromSales,
+                totalDiscount,
+                tax,
+                shippingFee,
+                total,
+                shippingAddress: orderData.shippingAddress,
+                paymentMethod: orderData.paymentMethod,
+                orderStatus: OrderStatus.PENDING,
+                isDeleted: false
             };
+            if (orderData.idempotencyKey) {
+                newOrderData.idempotencyKey = orderData.idempotencyKey;
+            }
+            if (appliedCoupon) {
+                newOrderData.coupon = {
+                    couponId: appliedCoupon._id as mongoose.Types.ObjectId,
+                    couponCode: appliedCoupon.couponCode,
+                    couponDiscount: totalDiscount
+                };
+            }
+            if (userId) newOrderData.userId = new mongoose.Types.ObjectId(userId);
+            else if (uuid) newOrderData.guestUuid = uuid;
+
+            let newOrder;
+            newOrder = await orderModel.create([newOrderData], { session });
+
+            // 7. Coupon Increment
+            if (appliedCoupon) {
+                const usedById = userId || uuid;
+                const updateDoc: any = { $inc: { usedCount: 1 } };
+
+                const query: any = { _id: appliedCoupon._id };
+
+                if (usedById) {
+                    updateDoc.$push = { usedBy: usedById };
+                    query.usedBy = { $ne: usedById }; // Atomic check: user hasn't used it yet
+                }
+
+                if (appliedCoupon.usageLimit) {
+                    query.usedCount = { $lt: appliedCoupon.usageLimit }; // Atomic check: under limit
+                }
+
+                const updatedCoupon = await couponModel.findOneAndUpdate(
+                    query,
+                    updateDoc,
+                    { session, new: true }
+                );
+
+                if (!updatedCoupon) {
+                    throw new AppError(MESSAGES.COUPON_NOT_FOUND, StatusCode.NOT_FOUND);
+                }
+            }
+
+            // 8. Wipe Cart
+            await cartModel.findByIdAndDelete(cart._id, { session });
+
+            return newOrder[0];
+        });
+
+        session.endSession();
+        
+        // Post-transaction: Send Order Confirmation Email
+        if (result && result.userId) {
+            userModel.findById(result.userId).then(user => {
+                if (user && user.userEmail) {
+                    sendOrderConfirmation(user.userEmail, result).catch(console.error);
+                }
+            }).catch(console.error);
         }
-        if (userId) newOrderData.userId = new mongoose.Types.ObjectId(userId);
-        else if (uuid) newOrderData.guestUuid = uuid;
-
-        let newOrder;
-        newOrder = await orderModel.create([newOrderData], { session });
-
-        // 7. Coupon Increment
-        if (appliedCoupon) {
-            const usedById = userId || uuid;
-            const updateDoc: any = { $inc: { usedCount: 1 } };
-            
-            const query: any = { _id: appliedCoupon._id };
-            
-            if (usedById) {
-                updateDoc.$push = { usedBy: usedById };
-                query.usedBy = { $ne: usedById }; // Atomic check: user hasn't used it yet
-            }
-            
-            if (appliedCoupon.usageLimit) {
-                query.usedCount = { $lt: appliedCoupon.usageLimit }; // Atomic check: under limit
-            }
-
-            const updatedCoupon = await couponModel.findOneAndUpdate(
-                query,
-                updateDoc,
-                { session, new: true }
-            );
-
-            if (!updatedCoupon) {
-                throw new Error(MESSAGES.COUPON_LIMIT_REACHED);
-            }
+        
+        return result;
+    } catch (error: unknown) {
+        session.endSession();
+        // If the transaction aborted due to an idempotency duplicate key, fetch and return the order gracefully
+        if (error && typeof error === 'object' && 'code' in error && (error as { code: number }).code === 11000 && orderData.idempotencyKey) {
+            const existingOrder = await orderModel.findOne({ idempotencyKey: orderData.idempotencyKey, isDeleted: false });
+            if (existingOrder) return existingOrder;
         }
-
-        // 8. Wipe Cart
-        await cartModel.findByIdAndDelete(cart._id, { session });
-
-        return newOrder[0];
-    });
-
-    session.endSession();
-    return result;
-} catch (error: unknown) {
-    session.endSession();
-    // If the transaction aborted due to an idempotency duplicate key, fetch and return the order gracefully
-    if (error && typeof error === 'object' && 'code' in error && (error as { code: number }).code === 11000 && orderData.idempotencyKey) {
-        const existingOrder = await orderModel.findOne({ idempotencyKey: orderData.idempotencyKey, isDeleted: false });
-        if (existingOrder) return existingOrder;
+        throw error;
     }
-    throw error;
-}
 }
 
-const getAllOrder = async () => {
-    const allOrders = await orderModel.find({ isDeleted: false });
-    return allOrders;
+const getAllOrder = async (query: { page?: string; limit?: string; sort?: string } = {}) => {
+    const page = parseInt(query.page || '1', 10) || 1;
+    const limit = parseInt(query.limit || '10', 10) || 10;
+    const skip = (page - 1) * limit;
+
+    let sortObj: any = { createdAt: -1 };
+    if (query.sort) {
+        sortObj = {};
+        query.sort.split(',').forEach(field => {
+            if (field.startsWith('-')) {
+                sortObj[field.substring(1)] = -1;
+            } else {
+                sortObj[field] = 1;
+            }
+        });
+    }
+
+    const totalDocuments = await orderModel.countDocuments({ isDeleted: false });
+    const allOrders = await orderModel.find({ isDeleted: false })
+        .sort(sortObj)
+        .skip(skip)
+        .limit(limit);
+
+    const totalPages = Math.ceil(totalDocuments / limit);
+
+    return {
+        totalItems: totalDocuments,
+        totalPages,
+        currentPage: page,
+        limit,
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+        orders: allOrders,
+        totalOrders: totalDocuments // Keep for backwards compatibility
+    };
 }
 
 const getOrderById = async (_id: string, isAdminUser: boolean = false, userId?: string, uuid?: string) => {
@@ -239,32 +288,46 @@ const getOrderById = async (_id: string, isAdminUser: boolean = false, userId?: 
         let ownerMatch = false;
         if (userId) ownerMatch = order.userId?.toString() === userId;
         else if (uuid) ownerMatch = order.guestUuid === uuid;
-        if (!ownerMatch) throw new Error(MESSAGES.ORDER_NOT_FOUND);
+        if (!ownerMatch) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
     }
 
     return order;
 }
 
 const getMyOrders = async (userId: string) => {
-    if (!userId) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!userId) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     const orders = await orderModel.find({ userId, isDeleted: false }).sort({ createdAt: -1 });
     return orders;
 }
 
 const updateOrder = async (_id: string, updateData: Partial<IOrder>) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const session = await mongoose.startSession();
 
-    const result = await session.withTransaction(async () => {
+    const result = await executeTransaction(session, async () => {
         const existingOrder = await orderModel.findOne({ _id, isDeleted: false }).session(session);
-        if (!existingOrder) throw new Error(MESSAGES.ORDER_NOT_FOUND);
+        if (!existingOrder) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
 
         const previousStatus = existingOrder.orderStatus;
         const newStatus = updateData.orderStatus;
 
         let shouldRefund = false;
         if (newStatus && previousStatus !== newStatus) {
+            // State Machine Validation
+            const validTransitions: Record<string, string[]> = {
+                [OrderStatus.PENDING]: [OrderStatus.PROCESSING, OrderStatus.CANCELLED],
+                [OrderStatus.PROCESSING]: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
+                [OrderStatus.SHIPPED]: [OrderStatus.DELIVERED, OrderStatus.RETURNED],
+                [OrderStatus.DELIVERED]: [OrderStatus.RETURNED],
+                [OrderStatus.CANCELLED]: [],
+                [OrderStatus.RETURNED]: []
+            };
+
+            if (!validTransitions[previousStatus as string]?.includes(newStatus)) {
+                throw new AppError(`Illegal order status transition from ${previousStatus} to ${newStatus}`, StatusCode.BAD_REQUEST);
+            }
+
             await handleStockTransition(existingOrder, previousStatus, newStatus, session);
             if (previousStatus !== OrderStatus.CANCELLED && newStatus === OrderStatus.CANCELLED) {
                 shouldRefund = true;
@@ -300,13 +363,13 @@ const updateOrder = async (_id: string, updateData: Partial<IOrder>) => {
 }
 
 const deleteOrder = async (_id: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const session = await mongoose.startSession();
 
-    const result = await session.withTransaction(async () => {
+    const result = await executeTransaction(session, async () => {
         const existingOrder = await orderModel.findOne({ _id, isDeleted: false }).session(session);
-        if (!existingOrder) throw new Error(MESSAGES.ORDER_NOT_FOUND);
+        if (!existingOrder) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
 
         let shouldRefund = false;
         // Soft delete the order
@@ -330,20 +393,20 @@ const deleteOrder = async (_id: string) => {
 }
 
 const cancelOrder = async (_id: string, isAdminUser: boolean = false, userId?: string, uuid?: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const session = await mongoose.startSession();
 
-    const result = await session.withTransaction(async () => {
+    const result = await executeTransaction(session, async () => {
         const existingOrder = await orderModel.findOne({ _id, isDeleted: false }).session(session);
-        if (!existingOrder) throw new Error(MESSAGES.ORDER_NOT_FOUND);
+        if (!existingOrder) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
 
         // Ownership check
         if (!isAdminUser) {
             let ownerMatch = false;
             if (userId) ownerMatch = existingOrder.userId?.toString() === userId;
             else if (uuid) ownerMatch = existingOrder.guestUuid === uuid;
-            if (!ownerMatch) throw new Error(MESSAGES.ORDER_NOT_FOUND);
+            if (!ownerMatch) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
         }
 
         let shouldRefund = false;
@@ -364,19 +427,23 @@ const cancelOrder = async (_id: string, isAdminUser: boolean = false, userId?: s
 }
 
 const updateStatus = async (_id: string, newStatus: OrderStatus) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const session = await mongoose.startSession();
 
-    const result = await session.withTransaction(async () => {
+    const result = await executeTransaction(session, async () => {
         const existingOrder = await orderModel.findOne({ _id, isDeleted: false }).session(session);
-        if (!existingOrder) throw new Error(MESSAGES.ORDER_NOT_FOUND);
+        if (!existingOrder) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
 
         let shouldRefund = false;
         if (existingOrder.orderStatus !== newStatus) {
             await handleStockTransition(existingOrder, existingOrder.orderStatus, newStatus, session);
             if (existingOrder.orderStatus !== OrderStatus.CANCELLED && newStatus === OrderStatus.CANCELLED) {
                 shouldRefund = true;
+            }
+
+            if (newStatus === OrderStatus.DELIVERED && (existingOrder.paymentMethod === 'COD' || existingOrder.paymentMethod === 'Cash on Delivery')) {
+                existingOrder.paymentStatus = OrderPaymentStatus.PAID;
             }
 
             existingOrder.orderStatus = newStatus;

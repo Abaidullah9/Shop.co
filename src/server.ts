@@ -1,3 +1,4 @@
+import "../src/config/env.config"; // Validate ENV on boot
 import "dotenv/config";
 import connectDB from "../src/config/db";
 import express, { NextFunction, Request, Response } from "express";
@@ -5,11 +6,60 @@ import cookieParser from "cookie-parser";
 import { StatusCode } from "./utils/helper/constants/enum";
 import routes from "../src/routes";
 import cors from "cors";
+import helmet from "helmet";
+import mongoSanitize from "express-mongo-sanitize";
+import rateLimit from "express-rate-limit";
+import morgan from "morgan";
 
 const app = express();
 
-const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:3000';
-app.use(cors({ origin: allowedOrigin, credentials: true }));
+// Security and Rate Limiting
+const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 200, // limit each IP to 200 requests per windowMs
+    message: 'Too many requests from this IP, please try again after 15 minutes',
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
+// Disable rate limiter during development to allow testing without being blocked
+if (process.env.NODE_ENV !== 'development') {
+    app.use(limiter);
+}
+
+// Data sanitization against NoSQL query injection
+// Custom wrapper to avoid Express 5 crash (Cannot set property query of #<IncomingMessage> which has only a getter)
+app.use((req, res, next) => {
+    if (req.body) req.body = mongoSanitize.sanitize(req.body, { replaceWith: '_' });
+    if (req.params) req.params = mongoSanitize.sanitize(req.params, { replaceWith: '_' });
+    if (req.query) mongoSanitize.sanitize(req.query, { replaceWith: '_' }); // Sanitize in-place without re-assigning req.query
+    next();
+});
+
+// Logger
+app.use(morgan("dev"));
+
+const allowedOrigins = [
+    process.env.FRONTEND_URL || 'http://localhost:5173',
+    'http://localhost:5174',
+    'http://localhost:5173',
+    'http://localhost:3000'
+];
+app.use(cors({ 
+    origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+            callback(null, true);
+        } else {
+            callback(new Error('Not allowed by CORS'));
+        }
+    }, 
+    credentials: true 
+}));
+
+app.use(helmet({
+    contentSecurityPolicy: false, // Disable for now to avoid breaking React frontend if serving from same origin
+    crossOriginEmbedderPolicy: false,
+}));
 
 app.use(express.json({
     verify: (req: Request & { rawBody?: Buffer }, res, buf) => {
@@ -17,6 +67,7 @@ app.use(express.json({
     }
 }));
 app.use(express.urlencoded({ extended: true }));
+
 app.use(cookieParser());
 app.use(express.static("public"));
 
@@ -28,9 +79,19 @@ app.get("/health", (req: Request, res: Response) => {
     });
 });
 
-app.use("/api", routes);
+app.use("/api/v1", routes);
+app.use("/api", routes); // Keep for backwards compatibility for now
+
+app.use((req: Request, res: Response, next: NextFunction) => {
+    res.status(StatusCode.NOT_FOUND).json({
+        success: false,
+        message: `Route ${req.originalUrl} not found`,
+        data: null
+    });
+});
 
 app.use((err: Error & { statusCode?: number }, req: Request, res: Response, next: NextFunction) => {
+    console.error("Global Error:", err);
     const statusCode = err.statusCode || StatusCode.INTERNAL_SERVER_ERROR;
     res.status(statusCode).json({
         success: false,

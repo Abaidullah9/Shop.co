@@ -1,0 +1,67 @@
+import { Star, StarHalf } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import './ProductCard.css';
+
+interface ProductCardProps {
+  _id: string;
+  productName: string;
+  productImages: { url: string; isPrimary: boolean }[];
+  averageRatings?: number;
+  ratingCount?: number;
+  price?: number;
+  originalPrice?: number;
+  discountPercentage?: number;
+}
+
+const ProductCard = ({ 
+  _id, 
+  productName, 
+  productImages, 
+  averageRatings = 0,
+  price,
+  originalPrice,
+  discountPercentage
+}: ProductCardProps) => {
+
+  const primaryImg = productImages?.find(img => img.isPrimary)?.url || 
+                     productImages?.[0]?.url || 
+                     'https://placehold.co/300x400';
+
+  const renderStars = () => {
+    const stars = [];
+    const fullStars = Math.floor(averageRatings);
+    const hasHalfStar = averageRatings % 1 >= 0.5;
+    
+    for (let i = 0; i < fullStars; i++) {
+      stars.push(<Star key={`full-${i}`} size={16} fill="currentColor" />);
+    }
+    if (hasHalfStar) {
+      stars.push(<StarHalf key="half" size={16} fill="currentColor" />);
+    }
+    return stars;
+  };
+
+  return (
+    <Link to={`/shop/${_id}`} className="product-card">
+      <div className="product-image-wrapper">
+        <img src={primaryImg} alt={productName} className="product-image" />
+      </div>
+      <div className="product-info">
+        <h3 className="product-name">{productName}</h3>
+        <div className="product-rating flex items-center gap-sm">
+          <div className="stars">
+            {renderStars()}
+          </div>
+          <span className="rating-text">{averageRatings.toFixed(1)}/5</span>
+        </div>
+        <div className="product-pricing flex items-center gap-sm">
+          <span className="price">{price !== undefined ? `$${price.toFixed(2)}` : '---'}</span>
+          {originalPrice && <span className="original-price">${originalPrice}</span>}
+          {discountPercentage && <span className="discount-badge badge">-{discountPercentage}%</span>}
+        </div>
+      </div>
+    </Link>
+  );
+};
+
+export default ProductCard;

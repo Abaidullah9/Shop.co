@@ -1,3 +1,5 @@
+import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
 import actionModel from "../models/action.model";
 import { CreateActionDto } from "../utils/dtos/dtos/action.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
@@ -18,19 +20,19 @@ const getActionById = async (_id: string) => {
 }
 
 const updateAction = async (_id: string, updateData: Partial<CreateActionDto>) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const updatedAction = await actionModel.findByIdAndUpdate(_id, updateData, { new: true });
-    if (!updatedAction) throw new Error(MESSAGES.ACTION_NOT_FOUND);
+    if (!updatedAction) throw new AppError(MESSAGES.ACTION_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedAction;
 }
 
 const deleteAction = async (_id: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const deletedAction = await actionModel.findByIdAndDelete(_id);
-    if (!deletedAction) throw new Error(MESSAGES.ACTION_NOT_FOUND);
+    if (!deletedAction) throw new AppError(MESSAGES.ACTION_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return deletedAction;
 }

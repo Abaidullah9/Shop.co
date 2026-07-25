@@ -1,14 +1,29 @@
 import { Request, Response } from "express";
 import catchAsync from "../utils/helper/catchAsync";
+import { AppError } from "../utils/helper/AppError";
 import { CreateCartDto } from "../utils/dtos/dtos/cart.dto";
 import cartServices from "../services/cart.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";
 import crypto from "crypto";
+import productVariantModel from "../models/productVariant.model";
 
 const addCart = catchAsync(async (req: Request, res: Response) => {
-    const body: CreateCartDto = req.body;
+    let body: any = req.body;
     
+    // Support frontend sending { variantId, quantity }
+    if (req.body.variantId && req.body.quantity) {
+        const variant = await productVariantModel.findById(req.body.variantId);
+        if (!variant) throw new AppError("Variant not found", StatusCode.NOT_FOUND);
+        body = {
+            products: [{
+                productId: String(variant.productId),
+                productVariantStockId: req.body.variantId,
+                quantityOrderedByUser: req.body.quantity
+            }]
+        };
+    }
+
     // Automatically attach user ID if logged in
     if (req.user) {
         body.userId = String(req.user._id);

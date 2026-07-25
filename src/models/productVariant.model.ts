@@ -9,6 +9,7 @@ export interface IProductVariant extends mongoose.Document {
   stockQuantity: number;
   isActive: boolean;
   deactivatedDueToStock: boolean;
+  isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,7 +24,15 @@ const productVariantSchema= new mongoose.Schema(
     stockQuantity: { type: Number, required: true, default: 0 },
     isActive: { type: Boolean, default: true },
     deactivatedDueToStock: { type: Boolean, default: false },
+    isDeleted: { type: Boolean, default: false },
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
+
+// Prevent duplicate variant combinations for active products
+productVariantSchema.index(
+  { productId: 1, colorId: 1, sizeId: 1 },
+  { unique: true, partialFilterExpression: { isDeleted: false } }
+);
+
 export default mongoose.model<IProductVariant>('ProductVariant', productVariantSchema);

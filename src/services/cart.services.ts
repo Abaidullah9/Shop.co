@@ -5,11 +5,14 @@ import colorModel from "../models/color.model";
 import sizeModel from "../models/size.model";
 import { CreateCartDto } from "../utils/dtos/dtos/cart.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
+import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
+import { executeTransaction } from "../utils/helper/service.helpers";
 import mongoose from "mongoose";
 
 const addCart = async (cartData: CreateCartDto) => {
     const { userId, uuid, products } = cartData;
-    if (!userId && !uuid) throw new Error(MESSAGES.MISSING_CART_IDENTIFIER);
+    if (!userId && !uuid) throw new AppError(MESSAGES.MISSING_CART_IDENTIFIER, StatusCode.BAD_REQUEST);
     const mergedProducts = products.reduce((acc, current) => {
         const existing = acc.find(item => item.productVariantStockId === current.productVariantStockId);
         if (existing) {
@@ -23,23 +26,23 @@ const addCart = async (cartData: CreateCartDto) => {
     const cartProducts = [];
     for (const item of mergedProducts) {
         const variant = await productVariantModel.findById(item.productVariantStockId);
-        if (!variant || !variant.isActive) throw new Error(MESSAGES.VARIANT_UNAVAILABLE);
+        if (!variant || !variant.isActive) throw new AppError(MESSAGES.VARIANT_UNAVAILABLE, StatusCode.NOT_FOUND);
         if (variant.stockQuantity < item.quantityOrderedByUser) {
-            throw new Error(`Only ${variant.stockQuantity} left in stock`);
+            throw new AppError(`Only ${variant.stockQuantity} left in stock`, StatusCode.BAD_REQUEST);
         }
 
         const product = await productModel.findById(item.productId);
-        if (!product || !product.isActive) throw new Error(MESSAGES.PRODUCT_UNAVAILABLE);
+        if (!product || !product.isActive) throw new AppError(MESSAGES.PRODUCT_UNAVAILABLE, StatusCode.NOT_FOUND);
 
         if (variant.productId.toString() !== product._id.toString()) {
-            throw new Error(MESSAGES.VARIANT_MISMATCH);
+            throw new AppError(MESSAGES.VARIANT_MISMATCH, StatusCode.BAD_REQUEST);
         }
 
         const color = await colorModel.findById(variant.colorId);
-        if (!color) throw new Error(MESSAGES.REFERENCED_COLOR_NOT_FOUND);
-        
+        if (!color) throw new AppError(MESSAGES.REFERENCED_COLOR_NOT_FOUND, StatusCode.NOT_FOUND);
+
         const size = await sizeModel.findById(variant.sizeId);
-        if (!size) throw new Error(MESSAGES.REFERENCED_SIZE_NOT_FOUND);
+        if (!size) throw new AppError(MESSAGES.REFERENCED_SIZE_NOT_FOUND, StatusCode.NOT_FOUND);
 
         cartProducts.push({
             productId: product._id,
@@ -72,9 +75,10 @@ const addCart = async (cartData: CreateCartDto) => {
                     const newQty = existingItem.quantityOrderedByUser + newItem.quantityOrderedByUser;
                     const variant = await productVariantModel.findById(newItem.productVariantStockId);
                     if (variant!.stockQuantity < newQty) {
-                        throw new Error(`Only ${variant!.stockQuantity} left in stock`);
+                        throw new AppError(`Only ${variant!.stockQuantity} left in stock`, StatusCode.BAD_REQUEST);
                     }
                     existingItem.quantityOrderedByUser = newQty;
+                    existingItem.variantPrice = newItem.variantPrice;
                     existingItem.subtotal = newQty * newItem.variantPrice;
                 }
             } else {
@@ -103,37 +107,106 @@ const addCart = async (cartData: CreateCartDto) => {
     }
 }
 
+import saleModel from "../models/sale.model";
+import { DiscountType, ApplyOnType } from "../utils/helper/constants/enum";
+
 const getCart = async (userId?: string, uuid?: string) => {
-    if (!userId && !uuid) throw new Error(MESSAGES.MISSING_CART_IDENTIFIER);
+    if (!userId && !uuid) return { products: [] };
 
-    // Try userId first
-    if (userId) {
-        const cart = await cartModel.findOne({ userId });
-        if (cart) return cart;
+    const query: any = userId ? { userId } : { uuid };
+    const cartDoc = await cartModel.findOne(query);
+
+    if (!cartDoc) return { products: [] };
+
+    const cart = cartDoc.toObject();
+
+    // Calculate active sales and apply them
+    const activeSales = await saleModel.find({
+        isActive: true,
+        startDate: { $lte: new Date() },
+        endDate: { $gte: new Date() }
+    });
+
+    let cartUpdated = false;
+    const validProducts = [];
+
+    for (const item of cart.products) {
+        const product = await productModel.findOne({ _id: item.productId, isDeleted: false, isActive: true });
+        if (!product) {
+            cartUpdated = true;
+            continue;
+        }
+
+        const variant = await productVariantModel.findOne({ _id: item.productVariantStockId, isDeleted: false, isActive: true });
+        if (!variant) {
+            cartUpdated = true;
+            continue;
+        }
+
+        if (item.variantPrice !== variant.variantPrice) {
+            item.variantPrice = variant.variantPrice;
+            cartUpdated = true;
+        }
+
+        if (item.quantityOrderedByUser > variant.stockQuantity) {
+            item.quantityOrderedByUser = variant.stockQuantity;
+            cartUpdated = true;
+            if (item.quantityOrderedByUser === 0) continue; // Out of stock
+        }
+        
+        validProducts.push(item);
+        let bestDiscountAmt = 0;
+
+        for (const sale of activeSales) {
+            let applies = false;
+            if (sale.applyOn === ApplyOnType.PRODUCT && sale.productIds?.some(id => id.toString() === product._id.toString())) applies = true;
+            if (sale.applyOn === ApplyOnType.CATEGORY && sale.categoryIds?.some(id => id.toString() === product.categoryId.toString())) applies = true;
+            if (sale.applyOn === ApplyOnType.BRAND && sale.brandIds?.some(id => id.toString() === product.brandId.toString())) applies = true;
+            if (sale.applyOn === ApplyOnType.EVERYTHING) applies = true;
+
+            if (applies) {
+                let discountAmt = 0;
+                if (sale.discountType === DiscountType.FIXED) {
+                    discountAmt = sale.discountValue;
+                } else if (sale.discountType === DiscountType.PERCENTAGE) {
+                    discountAmt = item.variantPrice * (sale.discountValue / 100);
+                }
+                if (discountAmt > bestDiscountAmt) bestDiscountAmt = discountAmt;
+            }
+        }
+
+        if (bestDiscountAmt > item.variantPrice) bestDiscountAmt = item.variantPrice;
+        
+        // Inject properties for the frontend
+        (item as any).originalPrice = item.variantPrice;
+        (item as any).saleDiscount = bestDiscountAmt;
+        item.variantPrice = item.variantPrice - bestDiscountAmt;
+        item.subtotal = item.variantPrice * item.quantityOrderedByUser;
     }
 
-    // Fallback to uuid (covers guest→logged-in with no upstream merge)
-    if (uuid) {
-        const cart = await cartModel.findOne({ uuid });
-        return cart;
+    cart.products = validProducts;
+
+    if (cartUpdated) {
+        // Update the cart document in the database
+        await cartModel.updateOne({ _id: cartDoc._id }, { products: cart.products });
     }
 
-    return { products: [] };
+    return cart;
 }
 
 const deleteCart = async (_id: string, userId?: string, uuid?: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const cart = await cartModel.findById(_id);
-    if (!cart) throw new Error(MESSAGES.CART_NOT_FOUND);
+    if (!cart) throw new AppError(MESSAGES.CART_NOT_FOUND, StatusCode.NOT_FOUND);
 
     // Ownership check
     if (userId) {
-        if (cart.userId?.toString() !== userId) throw new Error(MESSAGES.CART_NOT_FOUND);
+        if (cart.userId?.toString() !== userId) throw new AppError(MESSAGES.CART_NOT_FOUND, StatusCode.NOT_FOUND);
     } else if (uuid) {
-        if (cart.uuid !== uuid) throw new Error(MESSAGES.CART_NOT_FOUND);
+        if (cart.uuid !== uuid) throw new AppError(MESSAGES.CART_NOT_FOUND, StatusCode.NOT_FOUND);
     } else {
-        throw new Error(MESSAGES.CART_NOT_FOUND);
+        throw new AppError(MESSAGES.CART_NOT_FOUND, StatusCode.NOT_FOUND);
     }
 
     const deletedCart = await cartModel.findByIdAndDelete(_id);
@@ -141,28 +214,28 @@ const deleteCart = async (_id: string, userId?: string, uuid?: string) => {
 }
 
 const updateCartItemQuantity = async (userId: string | undefined, uuid: string | undefined, variantId: string, quantity: number) => {
-    if (!userId && !uuid) throw new Error(MESSAGES.MISSING_CART_IDENTIFIER);
-    if (!variantId || quantity === undefined) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!userId && !uuid) throw new AppError(MESSAGES.MISSING_CART_IDENTIFIER, StatusCode.BAD_REQUEST);
+    if (!variantId || quantity === undefined) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const query: { userId?: string; uuid?: string | null } = userId ? { userId } : { uuid: uuid || null };
     const cart = await cartModel.findOne(query);
-    
-    if (!cart) throw new Error(MESSAGES.CART_NOT_FOUND);
+
+    if (!cart) throw new AppError(MESSAGES.CART_NOT_FOUND, StatusCode.NOT_FOUND);
 
     if (quantity <= 0) {
         return await removeCartItem(userId, uuid, variantId);
     }
 
     const existingItemIndex = cart.products.findIndex(p => p.productVariantStockId.toString() === variantId);
-    if (existingItemIndex === -1) throw new Error(MESSAGES.PRODUCT_NOT_FOUND);
+    if (existingItemIndex === -1) throw new AppError(MESSAGES.PRODUCT_NOT_FOUND, StatusCode.NOT_FOUND);
 
     const existingItem = cart.products[existingItemIndex];
-    if (!existingItem) throw new Error("Item not found");
+    if (!existingItem) throw new AppError("Item not found", StatusCode.BAD_REQUEST);
     const variant = await productVariantModel.findById(variantId);
-    if (!variant) throw new Error(MESSAGES.PRODUCTVARIANT_NOT_FOUND);
+    if (!variant) throw new AppError(MESSAGES.PRODUCTVARIANT_NOT_FOUND, StatusCode.NOT_FOUND);
 
     if (variant.stockQuantity < quantity) {
-        throw new Error(`Only ${variant.stockQuantity} left in stock`);
+        throw new AppError(`Only ${variant.stockQuantity} left in stock`, StatusCode.BAD_REQUEST);
     }
 
     existingItem.quantityOrderedByUser = quantity;
@@ -173,23 +246,24 @@ const updateCartItemQuantity = async (userId: string | undefined, uuid: string |
 }
 
 const removeCartItem = async (userId: string | undefined, uuid: string | undefined, variantId: string) => {
-    if (!userId && !uuid) throw new Error(MESSAGES.MISSING_CART_IDENTIFIER);
-    if (!variantId) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!userId && !uuid) throw new AppError(MESSAGES.MISSING_CART_IDENTIFIER, StatusCode.BAD_REQUEST);
+    if (!variantId) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const query: { userId?: string; uuid?: string | null } = userId ? { userId } : { uuid: uuid || null };
     const cart = await cartModel.findOne(query);
 
-    if (!cart) throw new Error(MESSAGES.CART_NOT_FOUND);
+    if (!cart) throw new AppError(MESSAGES.CART_NOT_FOUND, StatusCode.NOT_FOUND);
 
     const initialLength = cart.products.length;
     cart.products = cart.products.filter(p => p.productVariantStockId.toString() !== variantId);
 
     if (cart.products.length === initialLength) {
-        throw new Error(MESSAGES.PRODUCT_NOT_FOUND);
+        throw new AppError(MESSAGES.PRODUCT_NOT_FOUND, StatusCode.NOT_FOUND);
     }
 
     if (cart.products.length === 0) {
-        return await cartModel.findByIdAndDelete(cart._id);
+        await cartModel.findByIdAndDelete(cart._id);
+        return { message: "Cart deleted successfully", products: [] };
     }
 
     await cartModel.updateOne({ _id: cart._id }, { products: cart.products });
@@ -197,35 +271,33 @@ const removeCartItem = async (userId: string | undefined, uuid: string | undefin
 }
 
 const mergeGuestCart = async (userId: string, guestUuid: string) => {
-    const session = await mongoose.startSession();
-    await session.withTransaction(async () => {
-        // Atomically claim the guest cart to prevent race condition during rapid concurrent logins
+    try {
+        // Claim the guest cart (no transaction needed for standalone MongoDB)
         const guestCart = await cartModel.findOneAndUpdate(
             { uuid: guestUuid, "products.0": { $exists: true } },
             { uuid: null, userId: new mongoose.Types.ObjectId(userId) },
-            { new: true, session }
+            { new: true }
         );
         if (!guestCart || guestCart.products.length === 0) return;
 
-        let userCart = await cartModel.findOne({ userId, _id: { $ne: guestCart._id } }).session(session);
+        let userCart = await cartModel.findOne({ userId, _id: { $ne: guestCart._id } });
         if (!userCart) {
             // No user cart existed, guestCart is already updated to be the user's cart
-            await cartModel.updateOne({ _id: guestCart._id }, { $unset: { expireAt: 1 } }, { session });
+            await cartModel.updateOne({ _id: guestCart._id }, { $unset: { expireAt: 1 } });
             return;
         }
 
         // Merge products
         for (const guestItem of guestCart.products) {
-            const variant = await productVariantModel.findById(guestItem.productVariantStockId).session(session);
-            if (!variant || !variant.isActive || variant.stockQuantity <= 0) continue; // Silently remove
+            const variant = await productVariantModel.findById(guestItem.productVariantStockId);
+            if (!variant || !variant.isActive || variant.stockQuantity <= 0) continue;
 
-            // Cap the quantity to available stock
             const allowedQuantity = Math.min(guestItem.quantityOrderedByUser, variant.stockQuantity);
             guestItem.quantityOrderedByUser = allowedQuantity;
-            guestItem.variantPrice = variant.variantPrice; // Update to fresh price
+            guestItem.variantPrice = variant.variantPrice;
             guestItem.subtotal = allowedQuantity * variant.variantPrice;
 
-            const existingItemIndex = userCart.products.findIndex(p => 
+            const existingItemIndex = userCart.products.findIndex(p =>
                 p.productVariantStockId.toString() === guestItem.productVariantStockId.toString()
             );
 
@@ -242,11 +314,13 @@ const mergeGuestCart = async (userId: string, guestUuid: string) => {
                 userCart.products.push(guestItem);
             }
         }
-        
-        await userCart.save({ session });
-        await cartModel.findByIdAndDelete(guestCart._id).session(session);
-    });
-    session.endSession();
+
+        await userCart.save();
+        await cartModel.findByIdAndDelete(guestCart._id);
+    } catch (err) {
+        // Log but don't crash login/register if cart merge fails
+        console.error("[mergeGuestCart] Non-critical error merging guest cart:", err);
+    }
 }
 
 export default {

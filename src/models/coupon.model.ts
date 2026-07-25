@@ -32,6 +32,6 @@ const couponSchema = new mongoose.Schema(
     usedCount: { type: Number, default: 0 },
     usedBy: [{ type: String }]
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 export default mongoose.model<ICoupon>('Coupon', couponSchema);

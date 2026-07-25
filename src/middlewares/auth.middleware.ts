@@ -57,10 +57,12 @@ export const attachUser = catchAsync(async (req: Request, res: Response, next: N
     if (currentUser) {
       req.user = currentUser;
     }
+    next();
   } catch (err) {
-    // Ignore token errors for guest checkout
+    // If token is invalid or expired, silently fail to attach user.
+    // This allows public routes to fall back to guest behavior instead of breaking.
+    return next();
   }
-  next();
 });
 
 export const isAuthorized = (requiredActionName: string) => {

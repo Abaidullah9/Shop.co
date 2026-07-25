@@ -1,3 +1,5 @@
+import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
 import paymentModel from "../models/payment.model";
 import orderModel from "../models/order.model";
 import { CreatePaymentDto } from "../utils/dtos/dtos/payment.dto";
@@ -20,7 +22,7 @@ const getAllPayment = async () => {
 
 const getPaymentById = async (_id: string, userId: string, isAdminUser: boolean, uuid?: string) => {
     const paymentById = await paymentModel.findById(_id).populate('orderId');
-    if (!paymentById) throw new Error(MESSAGES.PAYMENT_NOT_FOUND);
+    if (!paymentById) throw new AppError(MESSAGES.PAYMENT_NOT_FOUND, StatusCode.NOT_FOUND);
     if (!isAdminUser) {
         const order = paymentById.orderId as unknown as Record<string, unknown>;
         const orderUserId = order?.userId?.toString();
@@ -28,35 +30,35 @@ const getPaymentById = async (_id: string, userId: string, isAdminUser: boolean,
         
         const isOwner = (userId && orderUserId === userId) || (uuid && orderUuid === uuid);
         if (!isOwner) {
-            throw new Error(MESSAGES.UNAUTHORIZED_PAYMENT_RECORD);
+            throw new AppError(MESSAGES.UNAUTHORIZED_PAYMENT_RECORD, StatusCode.BAD_REQUEST);
         }
     }
     return paymentById;
 }
 
 const updatePayment = async (_id: string, updateData: Partial<CreatePaymentDto>) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const updatedPayment = await paymentModel.findByIdAndUpdate(_id, updateData, { new: true });
-    if (!updatedPayment) throw new Error(MESSAGES.PAYMENT_NOT_FOUND);
+    if (!updatedPayment) throw new AppError(MESSAGES.PAYMENT_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedPayment;
 }
 
 const deletePayment = async (_id: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const deletedPayment = await paymentModel.findByIdAndDelete(_id);
-    if (!deletedPayment) throw new Error(MESSAGES.PAYMENT_NOT_FOUND);
+    if (!deletedPayment) throw new AppError(MESSAGES.PAYMENT_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return deletedPayment;
 }
 
 const updateStatus = async (_id: string, paymentStatus: PaymentStatus) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const updatedPayment = await paymentModel.findByIdAndUpdate(_id, { paymentStatus }, { new: true });
-    if (!updatedPayment) throw new Error(MESSAGES.PAYMENT_NOT_FOUND);
+    if (!updatedPayment) throw new AppError(MESSAGES.PAYMENT_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedPayment;
 }
@@ -65,14 +67,14 @@ const createCheckoutSession = async (orderId: string, userId?: string, uuid?: st
     const query: Record<string, unknown> = { _id: orderId, isDeleted: false };
     if (userId) query.userId = userId;
     else if (uuid) query.guestUuid = uuid;
-    else throw new Error(MESSAGES.UNAUTHORIZED);
+    else throw new AppError(MESSAGES.UNAUTHORIZED, StatusCode.BAD_REQUEST);
 
     const order = await orderModel.findOne(query).populate("products.productId");
-    if (!order) throw new Error(MESSAGES.ORDER_NOT_FOUND_OR_UNAUTHORIZED);
+    if (!order) throw new AppError(MESSAGES.ORDER_NOT_FOUND_OR_UNAUTHORIZED, StatusCode.NOT_FOUND);
 
-    if (order.orderStatus === OrderStatus.CANCELLED) throw new Error(MESSAGES.CANNOT_PAY_CANCELLED_ORDER);
-    if (order.orderStatus !== OrderStatus.PENDING) throw new Error(MESSAGES.ORDER_ALREADY_PROCESSING_PAID);
-    if (order.paymentMethod !== "Stripe") throw new Error(MESSAGES.ORDER_NOT_STRIPE);
+    if (order.orderStatus === OrderStatus.CANCELLED) throw new AppError(MESSAGES.CANNOT_PAY_CANCELLED_ORDER, StatusCode.BAD_REQUEST);
+    if (order.orderStatus !== OrderStatus.PENDING) throw new AppError(MESSAGES.ORDER_ALREADY_PROCESSING_PAID, StatusCode.BAD_REQUEST);
+    if (order.paymentMethod !== "Stripe") throw new AppError(MESSAGES.ORDER_NOT_STRIPE, StatusCode.BAD_REQUEST);
 
     const discountFactor = order.subtotal > 0 ? 1 - (order.totalDiscount / order.subtotal) : 1;
 
@@ -94,8 +96,8 @@ const createCheckoutSession = async (orderId: string, userId?: string, uuid?: st
         payment_method_types: ["card"],
         mode: "payment",
         line_items: lineItems,
-        success_url: `${process.env.FRONTEND_URL || "http://localhost:3000"}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${process.env.FRONTEND_URL || "http://localhost:3000"}/checkout/cancel`,
+        success_url: `${process.env.FRONTEND_URL || "http://localhost:5173"}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${process.env.FRONTEND_URL || "http://localhost:5173"}/checkout/cancel`,
         metadata: {
             orderId: order._id.toString(),
             userId: userId ? userId.toString() : uuid ? uuid.toString() : "guest"
@@ -126,7 +128,7 @@ const handleWebhook = async (rawBody: Buffer, signature: string) => {
     try {
         event = stripe.webhooks.constructEvent(rawBody, signature, endpointSecret);
     } catch (err: unknown) {
-        throw new Error(`Webhook Error: ${err instanceof Error ? err.message : String(err)}`);
+        throw new AppError(`Webhook Error: ${err instanceof Error ? err.message : String(err)}`, StatusCode.BAD_REQUEST);
     }
 
     if (event.type === "checkout.session.completed") {

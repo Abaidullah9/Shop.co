@@ -3,12 +3,12 @@ import orderModel from "../../models/order.model";
 import { OrderStatus } from "../helper/constants/enum";
 import mongoose from "mongoose";
 import { handleStockTransition } from "../helper/service.helpers";
+import userModel from "../../models/user.model";
+import { sendAbandonedCartReminder } from "../helper/email.services";
 
 export const startAbandonedCheckoutCron = () => {
     // Run every 5 minutes
     cron.schedule("*/5 * * * *", async () => {
-        const session = await mongoose.startSession();
-        session.startTransaction();
         try {
             console.log("[CRON] Running abandoned checkout job...");
             
@@ -20,10 +20,9 @@ export const startAbandonedCheckoutCron = () => {
                 orderStatus: OrderStatus.PENDING,
                 paymentMethod: "Stripe", 
                 createdAt: { $lt: thresholdTime }
-            }).session(session);
+            });
 
             if (staleOrders.length === 0) {
-                await session.commitTransaction();
                 return;
             }
 
@@ -33,7 +32,7 @@ export const startAbandonedCheckoutCron = () => {
                 const updatedOrder = await orderModel.findOneAndUpdate(
                     { _id: order._id, orderStatus: OrderStatus.PENDING },
                     { orderStatus: OrderStatus.CANCELLED },
-                    { new: true, session }
+                    { new: true }
                 );
 
                 if (updatedOrder) {
@@ -42,16 +41,21 @@ export const startAbandonedCheckoutCron = () => {
                         updatedOrder, 
                         OrderStatus.PENDING, 
                         OrderStatus.CANCELLED, 
-                        session
+                        null
                     );
+
+                    // Post-transaction: Send Abandoned Cart Email
+                    if (updatedOrder.userId) {
+                        userModel.findById(updatedOrder.userId).then(user => {
+                            if (user && user.userEmail) {
+                                sendAbandonedCartReminder(user.userEmail, updatedOrder._id.toString()).catch(console.error);
+                            }
+                        }).catch(console.error);
+                    }
                 }
             }
-            await session.commitTransaction();
         } catch (error) {
             console.error("[CRON] Error during abandoned checkout job:", error);
-            await session.abortTransaction();
-        } finally {
-            session.endSession();
         }
     });
 };

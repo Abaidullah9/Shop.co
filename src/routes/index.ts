@@ -16,8 +16,13 @@ import brandRoutes from "./brand.routes";
 import actionRoutes from "./action.routes";
 import analyticsRoutes from "./analytics.routes";
 import { Router } from "express";
+import { generalApiLimiter } from "../middlewares/rateLimiter";
 
 const router = Router();
+
+if (process.env.NODE_ENV === "production") {
+    router.use(generalApiLimiter);
+}
 
 router.use("/analytics", analyticsRoutes);
 router.use("/actions", actionRoutes);

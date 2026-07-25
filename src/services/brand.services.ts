@@ -1,3 +1,5 @@
+import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
 import brandModel from "../models/brand.model";
 import { CreateBrandDto } from "../utils/dtos/dtos/brand.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
@@ -21,19 +23,19 @@ const getBrandById = async (_id: string, isAdminUser: boolean = false) => {
 }
 
 const updateBrand = async (_id: string, updateData: Partial<CreateBrandDto>) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const updatedBrand = await brandModel.findByIdAndUpdate(_id, updateData, { new: true });
-    if (!updatedBrand) throw new Error(MESSAGES.BRAND_NOT_FOUND);
+    if (!updatedBrand) throw new AppError(MESSAGES.BRAND_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedBrand;
 }
 
 const deleteBrand = async (_id: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const deletedBrand = await brandModel.findByIdAndDelete(_id);
-    if (!deletedBrand) throw new Error(MESSAGES.BRAND_NOT_FOUND);
+    if (!deletedBrand) throw new AppError(MESSAGES.BRAND_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return deletedBrand;
 }

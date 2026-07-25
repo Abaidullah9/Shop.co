@@ -11,7 +11,7 @@ const collection = {
     schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   variable: [
-    { key: "baseUrl", value: "http://localhost:3000" }
+    { key: "baseUrl", value: "http://localhost:5000" }
   ],
   item: [
     {
@@ -30,7 +30,7 @@ const collection = {
         method: "POST",
         header: [{ key: "Content-Type", value: "application/json" }],
         url: { raw: "{{baseUrl}}/api/users", host: ["{{baseUrl}}"], path: ["api", "users"] },
-        body: { mode: "raw", raw: JSON.stringify({ userName: "Admin User", userEmail: adminEmail, userPassword: password }) }
+        body: { mode: "raw", raw: JSON.stringify({ userName: "Admin User " + randId, userEmail: adminEmail, userPassword: password }) }
       }
     },
     {
@@ -100,7 +100,7 @@ const collection = {
           { key: "Authorization", value: "Bearer {{token}}" }
         ],
         url: { raw: "{{baseUrl}}/api/categories", host: ["{{baseUrl}}"], path: ["api", "categories"] },
-        body: { mode: "raw", raw: JSON.stringify({ categoryName: "Test Category " + randId, categoryImage: "http://image.com/img.png" }) }
+        body: { mode: "raw", raw: JSON.stringify({ categoryName: "Electronics " + randId, categoryDescription: "Devices", categoryImage: "http://image.com/img.png" }) }
       }
     },
     {
@@ -124,7 +124,7 @@ const collection = {
           { key: "Authorization", value: "Bearer {{token}}" }
         ],
         url: { raw: "{{baseUrl}}/api/brands", host: ["{{baseUrl}}"], path: ["api", "brands"] },
-        body: { mode: "raw", raw: JSON.stringify({ brandName: "Test Brand " + randId }) }
+        body: { mode: "raw", raw: JSON.stringify({ brandName: "Samsung " + randId }) }
       }
     },
     {
@@ -148,7 +148,7 @@ const collection = {
           { key: "Authorization", value: "Bearer {{token}}" }
         ],
         url: { raw: "{{baseUrl}}/api/colors", host: ["{{baseUrl}}"], path: ["api", "colors"] },
-        body: { mode: "raw", raw: JSON.stringify({ productColorName: "Red", hexCode: "#FF0000" }) }
+        body: { mode: "raw", raw: JSON.stringify({ productColorName: "Red " + randId, hexCode: "#FF0000" }) }
       }
     },
     {
@@ -172,7 +172,7 @@ const collection = {
           { key: "Authorization", value: "Bearer {{token}}" }
         ],
         url: { raw: "{{baseUrl}}/api/sizes", host: ["{{baseUrl}}"], path: ["api", "sizes"] },
-        body: { mode: "raw", raw: JSON.stringify({ sizeName: "XL" }) }
+        body: { mode: "raw", raw: JSON.stringify({ sizeName: "XL " + randId }) }
       }
     },
     {
@@ -200,7 +200,8 @@ const collection = {
             productName: "Test Product " + randId,
             productDescription: "Testing E2E",
             categoryId: "{{categoryId}}",
-            brandId: "{{brandId}}"
+            brandId: "{{brandId}}",
+            productImages: [{ url: "http://example.com/image.jpg", altText: "img" }]
         }) }
       }
     },
@@ -242,7 +243,7 @@ const collection = {
           listen: "test",
           script: {
             exec: [
-              "pm.test('Added to cart', function () { pm.response.to.have.status(200); });"
+              "pm.test('Added to cart', function () { pm.response.to.have.status(201); });"
             ]
           }
         }
@@ -287,7 +288,7 @@ const collection = {
         ],
         url: { raw: "{{baseUrl}}/api/orders", host: ["{{baseUrl}}"], path: ["api", "orders"] },
         body: { mode: "raw", raw: JSON.stringify({
-            paymentMethod: "Credit Card",
+            paymentMethod: "Stripe",
             shippingAddress: {
                 userName: "John Doe",
                 phone: "1234567890",
@@ -308,7 +309,7 @@ fs.writeFileSync('e2e_collection.json', JSON.stringify(collection, null, 2));
 console.log('Saved e2e_collection.json. Running Newman CLI...');
 
 try {
-    execSync('newman run e2e_collection.json --reporters cli', { stdio: 'inherit' });
+    execSync('npx newman run e2e_collection.json --reporters cli,json --reporter-json-export newman_results.json', { stdio: 'inherit' });
     console.log('Collection run complete!');
 } catch (err) {
     console.error('Newman run failed');

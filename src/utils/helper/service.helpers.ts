@@ -12,12 +12,24 @@ import Stripe from "stripe";
 import { IOrder } from "../../models/order.model";
 import { IProductVariant } from "../../models/productVariant.model";
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
-
-export const STRIPE_REFUND_FEE_RATE = 0.03;
+export const executeTransaction = async <T>(session: ClientSession, callback: () => Promise<T>): Promise<T> => {
+    try {
+        return await session.withTransaction(callback);
+    } catch (error: unknown) {
+        const errMsg = error instanceof Error ? error.message : String(error);
+        if (errMsg.includes('Transaction numbers are only allowed on a replica set member or mongos') ||
+            errMsg.includes('retryable writes')) {
+            console.error("[executeTransaction] Standalone MongoDB detected — executing without transaction.");
+            return await callback();
+        }
+        throw error;
+    }
+};
+export const STRIPE_REFUND_FEE_RATE = 0; // Removed arbitrary 3% refund fee
 
 export const processRefund = async (paymentIntentId: string, amount?: number): Promise<Stripe.Response<Stripe.Refund> | null> => {
     try {
+        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
         const params: Stripe.RefundCreateParams = {
             payment_intent: paymentIntentId,
         };
@@ -37,7 +49,7 @@ export const processRefund = async (paymentIntentId: string, amount?: number): P
 export const processOrderRefund = async (order: IOrder) => {
     if (order.paymentIntentId && order.paymentStatus === OrderPaymentStatus.PAID) {
         try {
-            // Deduct processing fee
+            // Refund full amount
             const refundAmount = Math.floor(order.total * 100 * (1 - STRIPE_REFUND_FEE_RATE));
             const refund = await processRefund(order.paymentIntentId, refundAmount);
             
@@ -117,7 +129,7 @@ export const handleStockTransition = async (
 ) => {
     if (oldStatus === newStatus) return;
 
-    if (newStatus === OrderStatus.CANCELLED) {
+    if (newStatus === OrderStatus.CANCELLED || newStatus === OrderStatus.RETURNED) {
         // Restock + reactivate
         for (const item of order.products) {
             const updatedVariant = await productVariantModel.findByIdAndUpdate(
@@ -149,7 +161,7 @@ export const handleStockTransition = async (
                 { session }
             );
         }
-    } else if (oldStatus === OrderStatus.CANCELLED) {
+    } else if (oldStatus === OrderStatus.CANCELLED || oldStatus === OrderStatus.RETURNED) {
         // Re-reserve stock, ensure we don't go negative
         for (const item of order.products) {
             const updatedVariant = await productVariantModel.findOneAndUpdate(

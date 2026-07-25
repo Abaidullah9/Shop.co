@@ -17,7 +17,7 @@ const addOrder = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getAllOrder = catchAsync(async (req: Request, res: Response) => {
-    const allOrders = await orderServices.getAllOrder();
+    const allOrders = await orderServices.getAllOrder(req.query as { page?: string; limit?: string; sort?: string });
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ALL_ORDERS_FETCHED_SUCCESSFULLY, data: allOrders });
 });
 

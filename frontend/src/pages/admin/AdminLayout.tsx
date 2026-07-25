@@ -1,0 +1,87 @@
+import { Outlet, Link, Navigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { LayoutDashboard, Package, Tag, Settings, LogOut, ShoppingCart, Users } from 'lucide-react';
+import './Admin.css';
+
+const AdminLayout = () => {
+  const { user, isLoading, logout, isAdmin } = useAuth();
+  const location = useLocation();
+
+  if (isLoading) return (
+    <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+      Loading admin panel...
+    </div>
+  );
+
+  // Redirect if not logged in or not admin
+  if (!user || !isAdmin) {
+    return <Navigate to="/auth/login" replace />;
+  }
+
+  const navItems = [
+    { to: '/admin', label: 'Dashboard', icon: <LayoutDashboard size={18} />, exact: true },
+    { to: '/admin/orders', label: 'Orders', icon: <ShoppingCart size={18} /> },
+    { to: '/admin/products', label: 'Products', icon: <Package size={18} /> },
+    { to: '/admin/attributes', label: 'Attributes', icon: <Settings size={18} /> },
+    { to: '/admin/coupons', label: 'Coupons', icon: <Tag size={18} /> },
+    { to: '/admin/users', label: 'Customers', icon: <Users size={18} /> },
+  ];
+
+  return (
+    <div className="admin-layout">
+      {/* Sidebar */}
+      <aside className="admin-sidebar">
+        <div className="admin-brand">
+          <span className="admin-brand-logo">S</span>
+          <div>
+            <h2 className="admin-brand-name">SHOP.CO</h2>
+            <p className="admin-brand-sub">Admin Panel</p>
+          </div>
+        </div>
+
+        <nav className="admin-nav">
+          {navItems.map(item => {
+            const isActive = item.exact
+              ? location.pathname === item.to
+              : location.pathname.startsWith(item.to);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`admin-nav-item ${isActive ? 'active' : ''}`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="admin-sidebar-footer">
+          <div className="admin-user-info">
+            <div className="admin-user-avatar">
+              {user.userName?.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <p className="admin-user-name">{user.userName}</p>
+              <p className="admin-user-email">{user.userEmail}</p>
+            </div>
+          </div>
+          <button className="admin-logout-btn" onClick={logout}>
+            <LogOut size={16} />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="admin-main">
+        <div className="admin-content">
+          <Outlet />
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default AdminLayout;

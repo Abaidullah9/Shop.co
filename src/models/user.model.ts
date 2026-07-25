@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 export interface IUser extends mongoose.Document{
     userName : string;
     userEmail : string;
+    phoneNumber?: string;
     userPassword : string;
     userRole : mongoose.Types.ObjectId;
     userStatus : boolean;
@@ -26,6 +27,10 @@ const userSchema = new mongoose.Schema({
         required : [true,"User email is required"],
         unique : true,
         trim : true
+    },
+    phoneNumber: {
+        type: String,
+        trim: true
     },
     userPassword : {
         type : String,

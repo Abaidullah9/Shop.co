@@ -1,3 +1,5 @@
+import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
 import categoryModel from "../models/category.model";
 import { CreateCategoryDto } from "../utils/dtos/dtos/category.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
@@ -21,19 +23,19 @@ const getCategoryById = async (_id: string, isAdminUser: boolean = false) => {
 }
 
 const updateCategory = async (_id: string, updateData: Partial<CreateCategoryDto>) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const updatedCategory = await categoryModel.findByIdAndUpdate(_id, updateData, { new: true });
-    if (!updatedCategory) throw new Error(MESSAGES.CATEGORY_NOT_FOUND);
+    if (!updatedCategory) throw new AppError(MESSAGES.CATEGORY_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedCategory;
 }
 
 const deleteCategory = async (_id: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const deletedCategory = await categoryModel.findByIdAndDelete(_id);
-    if (!deletedCategory) throw new Error(MESSAGES.CATEGORY_NOT_FOUND);
+    if (!deletedCategory) throw new AppError(MESSAGES.CATEGORY_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return deletedCategory;
 }

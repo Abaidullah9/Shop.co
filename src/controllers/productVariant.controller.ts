@@ -18,7 +18,8 @@ const getAllProductVariant = catchAsync(async (req: Request, res: Response) => {
         const role = await roleModel.findById(req.user.userRole);
         if (role && role.roleName.toLowerCase() === "admin") isAdminUser = true;
     }
-    const allProductVariants = await productVariantServices.getAllProductVariant(isAdminUser);
+    const productId = req.query.productId as string | undefined;
+    const allProductVariants = await productVariantServices.getAllProductVariant(isAdminUser, productId);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ALL_PRODUCTVARIANTS_FETCHED_SUCCESSFULLY, data: allProductVariants });
 });
 

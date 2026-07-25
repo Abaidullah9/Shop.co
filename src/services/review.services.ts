@@ -1,3 +1,5 @@
+import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
 import reviewModel from "../models/review.model";
 import orderModel from "../models/order.model";
 import { CreateReviewDto } from "../utils/dtos/dtos/review.dto";
@@ -6,7 +8,7 @@ import { OrderStatus } from "../utils/helper/constants/enum";
 
 const addReview = async (reviewData: CreateReviewDto) => {
     if (!reviewData.userId && !reviewData.guestUuid) {
-        throw new Error(MESSAGES.USER_ID_OR_GUEST_UUID_REQUIRED);
+        throw new AppError(MESSAGES.USER_ID_OR_GUEST_UUID_REQUIRED, StatusCode.BAD_REQUEST);
     }
 
     const query: any = { productId: reviewData.productId };
@@ -14,7 +16,7 @@ const addReview = async (reviewData: CreateReviewDto) => {
     else if (reviewData.guestUuid) query.guestUuid = reviewData.guestUuid;
 
     const existingReview = await reviewModel.findOne(query);
-    if (existingReview) throw new Error(MESSAGES.ALREADY_REVIEWED);
+    if (existingReview) throw new AppError(MESSAGES.ALREADY_REVIEWED, StatusCode.BAD_REQUEST);
 
     // Check if the user has actually ordered the product and the order is delivered
     const orderQuery: any = {
@@ -27,7 +29,7 @@ const addReview = async (reviewData: CreateReviewDto) => {
     const hasOrdered = await orderModel.findOne(orderQuery);
 
     if (!hasOrdered) {
-        throw new Error(MESSAGES.REVIEW_PURCHASED_ONLY);
+        throw new AppError(MESSAGES.REVIEW_PURCHASED_ONLY, StatusCode.BAD_REQUEST);
     }
 
     const review = await reviewModel.create(reviewData);
@@ -50,16 +52,16 @@ const getReviewsByProduct = async (productId: string) => {
 }
 
 const updateReview = async (_id: string, userId: string, updateData: Partial<CreateReviewDto>) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const existingReview = await reviewModel.findById(_id);
-    if (!existingReview) throw new Error(MESSAGES.REVIEW_NOT_FOUND);
+    if (!existingReview) throw new AppError(MESSAGES.REVIEW_NOT_FOUND, StatusCode.NOT_FOUND);
 
     const isOwner = (existingReview.userId && existingReview.userId.toString() === userId) ||
                     (existingReview.guestUuid && updateData.guestUuid && existingReview.guestUuid === updateData.guestUuid);
 
     if (!isOwner) {
-        throw new Error(MESSAGES.UNAUTHORIZED_EDIT_REVIEW);
+        throw new AppError(MESSAGES.UNAUTHORIZED_EDIT_REVIEW, StatusCode.BAD_REQUEST);
     }
     
     Object.assign(existingReview, updateData);
@@ -68,16 +70,16 @@ const updateReview = async (_id: string, userId: string, updateData: Partial<Cre
 }
 
 const deleteReview = async (_id: string, userId?: string, guestUuid?: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const existingReview = await reviewModel.findById(_id);
-    if (!existingReview) throw new Error(MESSAGES.REVIEW_NOT_FOUND);
+    if (!existingReview) throw new AppError(MESSAGES.REVIEW_NOT_FOUND, StatusCode.NOT_FOUND);
 
     const isOwner = (userId && existingReview.userId?.toString() === userId) ||
                     (guestUuid && existingReview.guestUuid === guestUuid);
 
     if (!isOwner) {
-        throw new Error(MESSAGES.UNAUTHORIZED_DELETE_REVIEW);
+        throw new AppError(MESSAGES.UNAUTHORIZED_DELETE_REVIEW, StatusCode.BAD_REQUEST);
     }
     
     const deletedReview = await reviewModel.findByIdAndDelete(_id);

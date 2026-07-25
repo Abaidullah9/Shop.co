@@ -125,9 +125,15 @@ const orderSchema = new mongoose.Schema(
     paymentIntentId: { type: String, sparse: true },
     isDeleted: { type: Boolean, default: false },
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 
+
+// Performance Indexes
+orderSchema.index({ userId: 1 });
+orderSchema.index({ guestUuid: 1 });
+orderSchema.index({ orderStatus: 1 });
+orderSchema.index({ createdAt: -1 });
 
 export default mongoose.model<IOrder>('Order', orderSchema);

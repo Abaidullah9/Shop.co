@@ -1,18 +1,17 @@
 import { v2 as cloudinary } from 'cloudinary';
 import streamifier from 'streamifier';
 
-const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } = process.env;
-
-if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
-    throw new Error("Missing Cloudinary configuration. Please set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.");
-}
-
-// Configuration
-cloudinary.config({ 
-    cloud_name: CLOUDINARY_CLOUD_NAME, 
-    api_key: CLOUDINARY_API_KEY, 
-    api_secret: CLOUDINARY_API_SECRET
-});
+const initCloudinary = () => {
+    const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } = process.env;
+    if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
+        throw new Error("Missing Cloudinary configuration. Please set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.");
+    }
+    cloudinary.config({ 
+        cloud_name: CLOUDINARY_CLOUD_NAME, 
+        api_key: CLOUDINARY_API_KEY, 
+        api_secret: CLOUDINARY_API_SECRET
+    });
+};
 
 /**
  * Uploads an image buffer directly to Cloudinary via a stream.
@@ -21,6 +20,7 @@ cloudinary.config({
  * @returns The secure URL of the uploaded image
  */
 export const uploadImageToCloudinary = (fileBuffer: Buffer, folder: string = "ecommerce"): Promise<{url: string, public_id: string}> => {
+    initCloudinary();
     return new Promise((resolve, reject) => {
         const uploadStream = cloudinary.uploader.upload_stream(
             { folder },
@@ -34,6 +34,7 @@ export const uploadImageToCloudinary = (fileBuffer: Buffer, folder: string = "ec
 };
 
 export const deleteImageFromCloudinary = (public_id: string): Promise<any> => {
+    initCloudinary();
     return new Promise((resolve, reject) => {
         cloudinary.uploader.destroy(public_id, (error, result) => {
             if (error) return reject(error);

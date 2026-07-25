@@ -1,3 +1,6 @@
+import mongoose from "mongoose";
+import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
 import productModel from "../models/product.model";
 import productVariantModel from "../models/productVariant.model";
 import reviewModel from "../models/review.model";
@@ -9,9 +12,9 @@ import { ProductQuery } from "../utils/helper/helper.functions";
 
 const addProduct = async (productData: CreateProductDto) => {
     const category = await categoryModel.findById(productData.categoryId);
-    if (!category) throw new Error(MESSAGES.REFERENCED_CATEGORY_NOT_FOUND);
+    if (!category) throw new AppError(MESSAGES.REFERENCED_CATEGORY_NOT_FOUND, StatusCode.NOT_FOUND);
     const brand = await brandModel.findById(productData.brandId);
-    if (!brand) throw new Error(MESSAGES.REFERENCED_BRAND_NOT_FOUND);
+    if (!brand) throw new AppError(MESSAGES.REFERENCED_BRAND_NOT_FOUND, StatusCode.NOT_FOUND);
 
     const newProduct = await productModel.create(productData);
     return newProduct;
@@ -23,10 +26,14 @@ const getAllProduct = async (queryString: ProductQuery = {}, isAdmin: boolean = 
     const excludedFields = ['page', 'sort', 'limit', 'fields', 'search'];
     excludedFields.forEach(el => delete queryObj[el]);
 
-    if (queryObj.isActive === undefined) {
+    if (!isAdmin) {
         queryObj.isActive = true;
-    } else if (String(queryObj.isActive) === "false" && !isAdmin) {
-        queryObj.isActive = true;
+    } else if (queryObj.isActive !== undefined) {
+        if (typeof queryObj.isActive === 'object') {
+            delete queryObj.isActive;
+        } else {
+            queryObj.isActive = String(queryObj.isActive) === "true";
+        }
     }
 
     // Sanitize to prevent NoSQL injection (e.g., $ne, $where)
@@ -46,54 +53,123 @@ const getAllProduct = async (queryString: ProductQuery = {}, isAdmin: boolean = 
         queryObj.productName = { $regex: queryString.search, $options: 'i' };
     }
 
-    // Convert operators (gte, gt, lte, lt) for price filtering if needed
-    let queryStr = JSON.stringify(queryObj);
-    queryStr = queryStr.replace(/\b(gte|gt|lte|lt)\b/g, match => `$${match}`);
+    let matchQuery: Record<string, any> = { ...queryObj, isDeleted: false };
 
-    let mongooseQuery = productModel.find(JSON.parse(queryStr));
+    let priceMatch: any = {};
+    for (const key in matchQuery) {
+        if (key.startsWith('price[')) {
+            const op = key.match(/price\[(.*)\]/)?.[1]; // e.g. gte, lte
+            if (op) {
+                priceMatch[`$${op}`] = Number(matchQuery[key]);
+            }
+            delete matchQuery[key];
+        }
+    }
+    
+    // Also handle if they sent nested object correctly
+    if (matchQuery.price && typeof matchQuery.price === 'object') {
+        const priceObj = matchQuery.price as Record<string, any>;
+        for (const op in priceObj) {
+            priceMatch[op.startsWith('$') ? op : `$${op}`] = Number(priceObj[op]);
+        }
+        delete matchQuery.price;
+    }
+
+    if (matchQuery.categoryId) {
+        if (typeof matchQuery.categoryId === 'string') {
+            matchQuery.categoryId = new mongoose.Types.ObjectId(matchQuery.categoryId);
+        }
+    }
+
+    let variantMatch: any = {};
+    if (matchQuery.colorId) {
+        variantMatch["variants.colorId"] = new mongoose.Types.ObjectId(matchQuery.colorId as string);
+        delete matchQuery.colorId;
+    }
+    if (matchQuery.sizeId) {
+        variantMatch["variants.sizeId"] = new mongoose.Types.ObjectId(matchQuery.sizeId as string);
+        delete matchQuery.sizeId;
+    }
+
+    const pipeline: any[] = [
+        { $match: matchQuery },
+        {
+            $lookup: {
+                from: "productvariants",
+                localField: "_id",
+                foreignField: "productId",
+                as: "variants"
+            }
+        },
+        {
+            $addFields: {
+                price: {
+                    $ifNull: [{ $min: "$variants.variantPrice" }, null]
+                }
+            }
+        }
+    ];
+
+    if (Object.keys(variantMatch).length > 0) {
+        pipeline.push({ $match: variantMatch });
+    }
+
+    pipeline.push({
+        $project: {
+            variants: 0 // exclude variants array to keep payload small
+        }
+    });
+
+    if (Object.keys(priceMatch).length > 0) {
+        pipeline.push({ $match: { price: priceMatch } });
+    }
 
     // 2. Sorting
+    let sortObj: any = { createdAt: -1 };
     if (queryString.sort) {
-        const sortBy = queryString.sort.split(',').join(' ');
-        mongooseQuery = mongooseQuery.sort(sortBy);
-    } else {
-        mongooseQuery = mongooseQuery.sort('-createdAt');
+        sortObj = {};
+        queryString.sort.split(',').forEach(field => {
+            if (field.startsWith('-')) {
+                sortObj[field.substring(1)] = -1;
+            } else {
+                sortObj[field] = 1;
+            }
+        });
     }
-
-    // 3. Field Limiting
-    if (queryString.fields) {
-        const fields = queryString.fields.split(',').join(' ');
-        mongooseQuery = mongooseQuery.select(fields);
-    } else {
-        mongooseQuery = mongooseQuery.select('-__v');
-    }
+    pipeline.push({ $sort: sortObj });
 
     // 4. Pagination
     const page = parseInt(queryString.page || '1', 10) || 1;
     const limit = parseInt(queryString.limit || '10', 10) || 10;
     const skip = (page - 1) * limit;
 
-    mongooseQuery = mongooseQuery.skip(skip).limit(limit);
+    pipeline.push({
+        $facet: {
+            metadata: [{ $count: "total" }],
+            data: [{ $skip: skip }, { $limit: limit }]
+        }
+    });
 
-    // Execute query
-    const products = await mongooseQuery;
-
-    // Get total document count for pagination metadata
-    const totalDocuments = await productModel.countDocuments(JSON.parse(queryStr));
+    // Execute aggregation
+    const results = await productModel.aggregate(pipeline);
+    const totalDocuments = results[0]?.metadata[0]?.total || 0;
+    const products = results[0]?.data || [];
     const totalPages = Math.ceil(totalDocuments / limit);
 
     return {
-        totalDocuments,
+        totalItems: totalDocuments,
         totalPages,
         currentPage: page,
         limit,
-        products
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+        products // Keep for backwards compatibility
     };
 }
 
 const getProductById = async (_id: string, isAdmin: boolean = false) => {
-    const productById = await productModel.findById(_id).lean();
-    if (!productById) throw new Error(MESSAGES.PRODUCT_NOT_FOUND);
+    const productById = await productModel.findOne({ _id, isDeleted: false }).populate("categoryId").lean();
+    if (!productById) throw new AppError(MESSAGES.PRODUCT_NOT_FOUND, StatusCode.NOT_FOUND);
 
     const variantQuery: any = { productId: _id };
     if (!isAdmin) {
@@ -122,28 +198,30 @@ const getTopSelling = async () => {
 }
 
 const updateProduct = async (_id: string, updateData: Partial<CreateProductDto>) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const updatedProduct = await productModel.findByIdAndUpdate(_id, updateData, { new: true });
-    if (!updatedProduct) throw new Error(MESSAGES.PRODUCT_NOT_FOUND);
+    if (!updatedProduct) throw new AppError(MESSAGES.PRODUCT_NOT_FOUND, StatusCode.NOT_FOUND);
 
     return updatedProduct;
 }
 
 const deleteProduct = async (_id: string) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
-    const deletedProduct = await productModel.findByIdAndDelete(_id);
-    if (!deletedProduct) throw new Error(MESSAGES.PRODUCT_NOT_FOUND);
+    const deletedProduct = await productModel.findByIdAndUpdate(_id, { isDeleted: true }, { new: true });
+    if (!deletedProduct) throw new AppError(MESSAGES.PRODUCT_NOT_FOUND, StatusCode.NOT_FOUND);
+
+    await productVariantModel.updateMany({ productId: _id }, { isDeleted: true, isActive: false });
 
     return deletedProduct;
 }
 
 const updateStatus = async (_id: string, isActive: boolean) => {
-    if (!_id) throw new Error(MESSAGES.MISSING_REQUIRED_FIELDS);
+    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const updatedProduct = await productModel.findByIdAndUpdate(_id, { isActive }, { new: true });
-    if (!updatedProduct) throw new Error(MESSAGES.PRODUCT_NOT_FOUND);
+    if (!updatedProduct) throw new AppError(MESSAGES.PRODUCT_NOT_FOUND, StatusCode.NOT_FOUND);
 
     return updatedProduct;
 }
