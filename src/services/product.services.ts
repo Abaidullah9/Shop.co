@@ -65,7 +65,7 @@ const getAllProduct = async (queryString: ProductQuery = {}, isAdmin: boolean = 
             delete matchQuery[key];
         }
     }
-    
+
     // Also handle if they sent nested object correctly
     if (matchQuery.price && typeof matchQuery.price === 'object') {
         const priceObj = matchQuery.price as Record<string, any>;
@@ -105,6 +105,9 @@ const getAllProduct = async (queryString: ProductQuery = {}, isAdmin: boolean = 
             $addFields: {
                 price: {
                     $ifNull: [{ $min: "$variants.variantPrice" }, null]
+                },
+                totalStock: {
+                    $sum: "$variants.stockQuantity"
                 }
             }
         }
@@ -188,7 +191,28 @@ const getRelatedProducts = async (categoryId: string, currentProductId: string) 
 }
 
 const getNewArrivals = async () => {
-    const newProducts = await productModel.find({ isNewArrival: true, isActive: true });
+    const pipeline: any[] = [
+        { $match: { isActive: true, isDeleted: false } },
+        {
+            $lookup: {
+                from: "productvariants",
+                localField: "_id",
+                foreignField: "productId",
+                as: "variants"
+            }
+        },
+        {
+            $addFields: {
+                totalStock: { $sum: "$variants.stockQuantity" },
+                price: { $ifNull: [{ $min: "$variants.variantPrice" }, null] }
+            }
+        },
+        { $match: { totalStock: { $gt: 0 } } },
+        { $project: { variants: 0 } },
+        { $sort: { createdAt: -1 } },
+        { $limit: 10 }
+    ];
+    const newProducts = await productModel.aggregate(pipeline);
     return newProducts;
 }
 
@@ -200,7 +224,7 @@ const getTopSelling = async () => {
 const updateProduct = async (_id: string, updateData: Partial<CreateProductDto>) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
-    const updatedProduct = await productModel.findByIdAndUpdate(_id, updateData, { new: true });
+    const updatedProduct = await productModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
     if (!updatedProduct) throw new AppError(MESSAGES.PRODUCT_NOT_FOUND, StatusCode.NOT_FOUND);
 
     return updatedProduct;
@@ -209,7 +233,7 @@ const updateProduct = async (_id: string, updateData: Partial<CreateProductDto>)
 const deleteProduct = async (_id: string) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
-    const deletedProduct = await productModel.findByIdAndUpdate(_id, { isDeleted: true }, { new: true });
+    const deletedProduct = await productModel.findByIdAndUpdate(_id, { isDeleted: true }, { returnDocument: 'after' });
     if (!deletedProduct) throw new AppError(MESSAGES.PRODUCT_NOT_FOUND, StatusCode.NOT_FOUND);
 
     await productVariantModel.updateMany({ productId: _id }, { isDeleted: true, isActive: false });
@@ -220,10 +244,57 @@ const deleteProduct = async (_id: string) => {
 const updateStatus = async (_id: string, isActive: boolean) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
-    const updatedProduct = await productModel.findByIdAndUpdate(_id, { isActive }, { new: true });
+    const updatedProduct = await productModel.findByIdAndUpdate(_id, { isActive }, { returnDocument: 'after' });
     if (!updatedProduct) throw new AppError(MESSAGES.PRODUCT_NOT_FOUND, StatusCode.NOT_FOUND);
 
     return updatedProduct;
+}
+
+import { parse } from 'csv-parse/sync';
+
+const bulkImport = async (csvBuffer: Buffer) => {
+    const records = parse(csvBuffer, {
+        columns: true,
+        skip_empty_lines: true
+    });
+
+    const products = [];
+    for (const record of records as any[]) {
+        try {
+            let categoryId = record.categoryId;
+            let brandId = record.brandId;
+
+            if (!categoryId && record.category) {
+                const category = await categoryModel.findOne({ categoryName: { $regex: new RegExp(`^${record.category}$`, 'i') } });
+                if (category) categoryId = category._id;
+            }
+            if (!brandId && record.brand) {
+                const brand = await brandModel.findOne({ brandName: { $regex: new RegExp(`^${record.brand}$`, 'i') } });
+                if (brand) brandId = brand._id;
+            }
+
+            if (!categoryId || !brandId) continue;
+
+            const newProduct = new productModel({
+                productName: record.productName,
+                productDescription: record.productDescription || '',
+                categoryId: categoryId,
+                brandId: brandId,
+                isActive: record.isActive !== 'false',
+                isNewArrival: record.isNewArrival === 'true',
+                style: record.style ? record.style.split(',').map((s: string) => s.trim()) : [],
+                productImages: record.imageUrl ? [{ url: record.imageUrl, isPrimary: true }] : []
+            });
+
+            await newProduct.save();
+            products.push(newProduct);
+        } catch (error) {
+            console.error('Error importing row:', record, error);
+            // continue importing others
+        }
+    }
+    
+    return products;
 }
 
 export default {
@@ -235,6 +306,7 @@ export default {
     getTopSelling,
     updateProduct,
     deleteProduct,
-    updateStatus
+    updateStatus,
+    bulkImport
 }
 

@@ -73,7 +73,7 @@ const Navbar = () => {
               <li><Link to="/shop" onClick={() => setIsMobileMenuOpen(false)}>Shop</Link></li>
               <li><Link to="/shop?sale=true" onClick={() => setIsMobileMenuOpen(false)}>On Sale</Link></li>
               <li><Link to="/shop?new=true" onClick={() => setIsMobileMenuOpen(false)}>New Arrivals</Link></li>
-              <li><Link to="/shop" onClick={() => setIsMobileMenuOpen(false)}>Brands</Link></li>
+              <li><a href="/#brands" onClick={() => setIsMobileMenuOpen(false)}>Brands</a></li>
             </ul>
           </div>
 

@@ -95,6 +95,15 @@ button {
   transition: all 0.2s ease;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--color-black);
+  outline-offset: 2px;
+}
+
 input,
 textarea,
 select {
@@ -243,12 +252,21 @@ ul {
   font-size: 1rem;
   color: var(--color-black);
   background: var(--color-white);
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
   outline: none;
 }
 
 .input:focus {
   border-color: var(--color-black);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.06);
+}
+
+/* ---- Textarea ---- */
+textarea.input {
+  border-radius: var(--radius-md);
+  resize: vertical;
+  min-height: 100px;
+  line-height: 1.6;
 }
 
 /* ---- Badge ---- */
@@ -318,7 +336,8 @@ hr,
   }
 
   .products-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
   }
   
   .shop-layout {
@@ -596,10 +615,86 @@ select.input {
   transform: translateY(-2px);
 }
 
+/* ---- Spinner ---- */
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 /* ---- Loading Skeleton ---- */
 .skeleton {
   background: linear-gradient(90deg, var(--color-gray-100) 25%, #e8e6e5 50%, var(--color-gray-100) 75%);
   background-size: 200% 100%;
   animation: pulse 1.5s infinite;
   border-radius: var(--radius-md);
+}
+
+/* ---- Admin Standard Styling ---- */
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-white);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 16px 20px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-gray-100);
+}
+
+.admin-table th {
+  background-color: var(--color-gray-50);
+  font-weight: 700;
+  color: var(--color-gray-800);
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+}
+
+.admin-table tbody tr:hover {
+  background-color: var(--color-gray-50);
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.status-badge.pending,
+.status-badge.processing {
+  background: #fff3cd;
+  color: #856404;
+}
+
+.status-badge.shipped {
+  background: #cce5ff;
+  color: #004085;
+}
+
+.status-badge.delivered,
+.status-badge.active,
+.status-badge.true {
+  background: #d4edda;
+  color: #155724;
+}
+
+.status-badge.cancelled,
+.status-badge.returned,
+.status-badge.false,
+.status-badge.inactive {
+  background: #f8d7da;
+  color: #721c24;
 }

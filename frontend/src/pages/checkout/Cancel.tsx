@@ -1,7 +1,20 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { XCircle, ShoppingBag, ArrowLeft } from 'lucide-react';
+import api from '../../services/api';
 
 const Cancel = () => {
+  const [searchParams] = useSearchParams();
+  const orderId = searchParams.get('order_id');
+
+  useEffect(() => {
+    if (orderId) {
+      api.patch(`/orders/${orderId}/cancel?abandon=true`).catch((err) => {
+        console.error("Failed to abandon order", err);
+      });
+    }
+  }, [orderId]);
+
   return (
     <div className="container" style={{ minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 0' }}>
       

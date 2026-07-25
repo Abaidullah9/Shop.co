@@ -128,7 +128,8 @@ const getCart = async (userId?: string, uuid?: string) => {
     });
 
     let cartUpdated = false;
-    const validProducts = [];
+    const productsToSave = [];
+    const productsToReturn = [];
 
     for (const item of cart.products) {
         const product = await productModel.findOne({ _id: item.productId, isDeleted: false, isActive: true });
@@ -154,9 +155,10 @@ const getCart = async (userId?: string, uuid?: string) => {
             if (item.quantityOrderedByUser === 0) continue; // Out of stock
         }
         
-        validProducts.push(item);
-        let bestDiscountAmt = 0;
+        // This object represents what we save back to the DB (base price, no sale discounts applied)
+        productsToSave.push({ ...item, subtotal: item.variantPrice * item.quantityOrderedByUser });
 
+        let bestDiscountAmt = 0;
         for (const sale of activeSales) {
             let applies = false;
             if (sale.applyOn === ApplyOnType.PRODUCT && sale.productIds?.some(id => id.toString() === product._id.toString())) applies = true;
@@ -177,20 +179,21 @@ const getCart = async (userId?: string, uuid?: string) => {
 
         if (bestDiscountAmt > item.variantPrice) bestDiscountAmt = item.variantPrice;
         
-        // Inject properties for the frontend
-        (item as any).originalPrice = item.variantPrice;
-        (item as any).saleDiscount = bestDiscountAmt;
-        item.variantPrice = item.variantPrice - bestDiscountAmt;
-        item.subtotal = item.variantPrice * item.quantityOrderedByUser;
+        // Create a frontend-specific object with discounted prices
+        const returnItem = { ...item };
+        (returnItem as any).originalPrice = returnItem.variantPrice;
+        (returnItem as any).saleDiscount = bestDiscountAmt;
+        returnItem.variantPrice = returnItem.variantPrice - bestDiscountAmt;
+        returnItem.subtotal = returnItem.variantPrice * returnItem.quantityOrderedByUser;
+        productsToReturn.push(returnItem);
     }
-
-    cart.products = validProducts;
 
     if (cartUpdated) {
-        // Update the cart document in the database
-        await cartModel.updateOne({ _id: cartDoc._id }, { products: cart.products });
+        // Update the cart document in the database with the BASE prices
+        await cartModel.updateOne({ _id: cartDoc._id }, { products: productsToSave });
     }
 
+    cart.products = productsToReturn as any;
     return cart;
 }
 
@@ -276,7 +279,7 @@ const mergeGuestCart = async (userId: string, guestUuid: string) => {
         const guestCart = await cartModel.findOneAndUpdate(
             { uuid: guestUuid, "products.0": { $exists: true } },
             { uuid: null, userId: new mongoose.Types.ObjectId(userId) },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!guestCart || guestCart.products.length === 0) return;
 

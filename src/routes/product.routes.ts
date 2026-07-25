@@ -3,11 +3,12 @@ import { isAuthenticated, isAdmin, attachUser } from "../middlewares/auth.middle
 import { upload } from "../middlewares/upload.middleware";
 import productController from "../controllers/product.controller";
 import { validateResource } from "../middlewares/validateResource";
-import { createProductSchema, updateProductSchema, updateStatusSchema } from "../utils/validations/schemas";
+import { createProductSchema, updateProductSchema, updateStatusSchema } from "../../shared/src/schemas";
 
 const router = Router();
 
 router.post("/", isAuthenticated, isAdmin, upload.array("images", 5), validateResource(createProductSchema), productController.addProduct);
+router.post("/bulk", isAuthenticated, isAdmin, upload.single("file"), productController.bulkImport);
 router.get("/", attachUser, productController.getAllProduct);
 router.get("/new-arrivals", productController.getNewArrivals);
 router.get("/top-selling", productController.getTopSelling);

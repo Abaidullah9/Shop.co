@@ -135,7 +135,7 @@ export const handleStockTransition = async (
             const updatedVariant = await productVariantModel.findByIdAndUpdate(
                 item.productVariantStockId,
                 { $inc: { stockQuantity: item.quantityOrderedByUser } },
-                { session, new: true }
+                { session, returnDocument: 'after' }
             );
             await reactivateIfRestocked(updatedVariant, session);
             
@@ -170,7 +170,7 @@ export const handleStockTransition = async (
                     stockQuantity: { $gte: item.quantityOrderedByUser }
                 },
                 { $inc: { stockQuantity: -item.quantityOrderedByUser } },
-                { session, new: true }
+                { session, returnDocument: 'after' }
             );
             if (!updatedVariant) {
                 throw new Error(MESSAGES.INSUFFICIENT_STOCK);

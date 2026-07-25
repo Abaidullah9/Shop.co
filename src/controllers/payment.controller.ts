@@ -4,6 +4,7 @@ import { CreatePaymentDto } from "../utils/dtos/dtos/payment.dto";
 import paymentServices from "../services/payment.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
 import roleModel from "../models/role.model";
 
 const addPayment = catchAsync(async (req: Request, res: Response) => {
@@ -60,6 +61,15 @@ const createCheckoutSession = catchAsync(async (req: Request, res: Response) => 
     res.status(StatusCode.OK).json({ success: true, message: "Checkout session created", data: result });
 });
 
+const verifyCheckoutSession = catchAsync(async (req: Request, res: Response) => {
+    const transactionId = req.params.transactionId as string;
+    const userId = req.user?._id?.toString() || "";
+    const uuid = req.cookies?.guestUuid;
+    if (!transactionId) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
+    const result = await paymentServices.verifyCheckoutSession(transactionId, userId, uuid);
+    res.status(StatusCode.OK).json({ success: true, message: "Session verified", data: result });
+});
+
 const webhook = async (req: Request, res: Response) => {
     try {
         const signature = req.headers["stripe-signature"] as string;
@@ -82,6 +92,7 @@ export default {
     deletePayment,
     updateStatus,
     createCheckoutSession,
+    verifyCheckoutSession,
     webhook
 }
 

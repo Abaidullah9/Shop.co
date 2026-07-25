@@ -5,6 +5,9 @@ import { CreateCategoryDto } from "../utils/dtos/dtos/category.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
 
 const addCategory = async (categoryData: CreateCategoryDto) => {
+    const existingCategory = await categoryModel.findOne({ categoryName: { $regex: new RegExp(`^${categoryData.categoryName}$`, 'i') } });
+    if (existingCategory) throw new AppError('Category with this name already exists', StatusCode.BAD_REQUEST);
+
     const newCategory = await categoryModel.create(categoryData);
     return newCategory;
 }
@@ -25,7 +28,15 @@ const getCategoryById = async (_id: string, isAdminUser: boolean = false) => {
 const updateCategory = async (_id: string, updateData: Partial<CreateCategoryDto>) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const updatedCategory = await categoryModel.findByIdAndUpdate(_id, updateData, { new: true });
+    if (updateData.categoryName) {
+        const existingCategory = await categoryModel.findOne({ 
+            categoryName: { $regex: new RegExp(`^${updateData.categoryName}$`, 'i') }, 
+            _id: { $ne: _id } 
+        });
+        if (existingCategory) throw new AppError('Category with this name already exists', StatusCode.BAD_REQUEST);
+    }
+
+    const updatedCategory = await categoryModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
     if (!updatedCategory) throw new AppError(MESSAGES.CATEGORY_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedCategory;

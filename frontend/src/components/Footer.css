@@ -124,3 +124,47 @@
   background-color: var(--color-white);
   color: var(--color-black);
 }
+
+@media (max-width: 900px) {
+  .site-footer {
+    padding-top: 180px;
+  }
+
+  .newsletter-strip {
+    top: -120px;
+  }
+
+  .newsletter-strip .container {
+    flex-direction: column;
+    text-align: center;
+    gap: var(--space-md);
+  }
+
+  .newsletter-title {
+    font-size: 2rem;
+  }
+
+  .newsletter-form {
+    width: 100%;
+  }
+
+  .footer-main {
+    flex-direction: column;
+    gap: var(--space-xl);
+  }
+
+  .footer-links {
+    flex-wrap: wrap;
+    gap: var(--space-lg);
+  }
+
+  .link-column {
+    min-width: 40%;
+  }
+
+  .footer-bottom {
+    flex-direction: column;
+    gap: var(--space-md);
+    text-align: center;
+  }
+}

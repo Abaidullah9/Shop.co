@@ -8,20 +8,37 @@ const AdminOrderDetails = () => {
   const { id } = useParams<{ id: string }>();
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  const fetchOrder = async () => {
+    try {
+      const res = await api.get(`/orders/${id}`);
+      setOrder(res.data.data);
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to load order details');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchOrder = async () => {
-      try {
-        const res = await api.get(`/orders/${id}`);
-        setOrder(res.data.data);
-      } catch (error: any) {
-        toast.error(error.response?.data?.message || 'Failed to load order details');
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchOrder();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  const handleStatusChange = async (newStatus: string) => {
+    if (!id || newStatus === order?.orderStatus) return;
+    setUpdatingStatus(true);
+    try {
+      await api.patch(`/orders/${id}/status`, { orderStatus: newStatus });
+      toast.success(`Order status updated to ${newStatus}`);
+      await fetchOrder();
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to update order status');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
 
   if (loading) return <div style={{ padding: '32px', textAlign: 'center' }}>Loading order details...</div>;
   if (!order) return <div style={{ padding: '32px', textAlign: 'center' }}>Order not found.</div>;
@@ -33,9 +50,29 @@ const AdminOrderDetails = () => {
           <ArrowLeft size={20} />
         </Link>
         <h1 style={{ fontSize: '1.5rem' }}>Order #{order._id.substring(order._id.length - 8).toUpperCase()}</h1>
-        <span style={{ padding: '4px 12px', borderRadius: '40px', fontSize: '0.875rem', backgroundColor: order.orderStatus === 'Pending' ? '#fef3c7' : '#d1fae5', color: order.orderStatus === 'Pending' ? '#d97706' : '#059669' }}>
-          {order.orderStatus}
-        </span>
+        <select
+          value={order.orderStatus}
+          onChange={(e) => handleStatusChange(e.target.value)}
+          disabled={updatingStatus}
+          style={{
+            padding: '8px 16px',
+            borderRadius: '40px',
+            fontSize: '0.875rem',
+            fontWeight: 600,
+            border: '2px solid',
+            borderColor: order.orderStatus?.toLowerCase() === 'pending' ? '#fbbf24' : '#10b981',
+            backgroundColor: order.orderStatus?.toLowerCase() === 'pending' ? '#fef3c7' : '#d1fae5',
+            color: order.orderStatus?.toLowerCase() === 'pending' ? '#d97706' : '#059669',
+            cursor: updatingStatus ? 'wait' : 'pointer',
+            outline: 'none'
+          }}
+        >
+          <option value="pending">Pending</option>
+          <option value="processing">Processing</option>
+          <option value="shipped">Shipped</option>
+          <option value="delivered">Delivered</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
       </div>
 
       <div className="grid grid-cols-3 gap-lg">
@@ -48,7 +85,7 @@ const AdminOrderDetails = () => {
             <div className="flex flex-col gap-md">
               {order.products.map((item: any) => (
                 <div key={item._id} className="flex gap-md" style={{ paddingBottom: '16px', borderBottom: '1px solid var(--color-gray-100)' }}>
-                  <img src={item.productId?.productImages?.[0]?.url || 'https://placehold.co/80x80'} alt={item.productName} style={{ width: '80px', height: '80px', borderRadius: '8px', objectFit: 'cover' }} />
+                  <img src={item.productImage || 'https://placehold.co/80x80'} alt={item.productName} style={{ width: '80px', height: '80px', borderRadius: '8px', objectFit: 'cover' }} />
                   <div style={{ flex: 1 }}>
                     <h4 style={{ fontWeight: 500 }}>{item.productName}</h4>
                     <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem' }}>
@@ -128,7 +165,7 @@ const AdminOrderDetails = () => {
             </div>
             <div className="flex justify-between items-center">
               <span style={{ color: 'var(--color-gray-500)' }}>Status</span>
-              <span style={{ padding: '2px 8px', borderRadius: '40px', fontSize: '0.75rem', backgroundColor: order.paymentStatus === 'Paid' ? '#d1fae5' : '#fef3c7', color: order.paymentStatus === 'Paid' ? '#10b981' : '#d97706' }}>
+              <span style={{ padding: '2px 8px', borderRadius: '40px', fontSize: '0.75rem', backgroundColor: order.paymentStatus?.toLowerCase() === 'paid' ? '#d1fae5' : '#fef3c7', color: order.paymentStatus?.toLowerCase() === 'paid' ? '#10b981' : '#d97706' }}>
                 {order.paymentStatus}
               </span>
             </div>

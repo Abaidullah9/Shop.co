@@ -2,7 +2,7 @@ import { Router } from "express";
 import { isAuthenticated, isAdmin, attachUser } from "../middlewares/auth.middleware";
 import brandController from "../controllers/brand.controller";
 import { validateResource } from "../middlewares/validateResource";
-import { createBrandSchema, updateBrandSchema } from "../utils/validations/schemas";
+import { createBrandSchema, updateBrandSchema } from "../../shared/src/schemas";
 
 const router = Router();
 

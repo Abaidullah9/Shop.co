@@ -5,6 +5,9 @@ import { CreateBrandDto } from "../utils/dtos/dtos/brand.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
 
 const addBrand = async (brandData: CreateBrandDto) => {
+    const existingBrand = await brandModel.findOne({ brandName: { $regex: new RegExp(`^${brandData.brandName}$`, 'i') } });
+    if (existingBrand) throw new AppError('Brand with this name already exists', StatusCode.BAD_REQUEST);
+
     const newBrand = await brandModel.create(brandData);
     return newBrand;
 }
@@ -25,7 +28,15 @@ const getBrandById = async (_id: string, isAdminUser: boolean = false) => {
 const updateBrand = async (_id: string, updateData: Partial<CreateBrandDto>) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const updatedBrand = await brandModel.findByIdAndUpdate(_id, updateData, { new: true });
+    if (updateData.brandName) {
+        const existingBrand = await brandModel.findOne({ 
+            brandName: { $regex: new RegExp(`^${updateData.brandName}$`, 'i') }, 
+            _id: { $ne: _id } 
+        });
+        if (existingBrand) throw new AppError('Brand with this name already exists', StatusCode.BAD_REQUEST);
+    }
+
+    const updatedBrand = await brandModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
     if (!updatedBrand) throw new AppError(MESSAGES.BRAND_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedBrand;

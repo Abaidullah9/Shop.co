@@ -3,7 +3,7 @@ import { isAuthenticated, isAdmin } from "../middlewares/auth.middleware";
 import userController from "../controllers/user.controller";
 import { loginLimiter, forgotPasswordLimiter, refreshTokenLimiter } from "../middlewares/rateLimiter";
 import { validateResource } from "../middlewares/validateResource";
-import { registerSchema, loginSchema, updateUserSchema, updateStatusSchema } from "../utils/validations/schemas";
+import { registerSchema, loginSchema, updateUserSchema, updateStatusSchema } from "../../shared/src/schemas";
 
 const router = Router();
 
@@ -19,6 +19,7 @@ router.get("/", isAuthenticated, isAdmin, userController.getAllUser);
 router.get("/:_id", isAuthenticated, isAdmin, userController.getUserById);
 router.put("/:_id/role", isAuthenticated, isAdmin, userController.updateRole);
 router.put("/:_id", isAuthenticated, validateResource(updateUserSchema), userController.updateUser);
+router.put("/admin/:_id", isAuthenticated, isAdmin, userController.adminUpdateUser);
 router.patch("/:_id/status", isAuthenticated, isAdmin, validateResource(updateStatusSchema), userController.updateStatus);
 router.delete("/:_id", isAuthenticated, isAdmin, userController.deleteUser);
 

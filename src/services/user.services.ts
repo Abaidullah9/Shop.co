@@ -85,7 +85,7 @@ const refreshAccessToken = async (refreshToken: string) => {
                 $pull: { refreshTokens: refreshToken },
                 $push: { refreshTokens: newRefreshToken }
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!updatedUser) {
@@ -123,7 +123,7 @@ const logoutUser = async (refreshToken?: string) => {
     }
     return "User Logged Out Successfully";
 }
-const updateUser = async (_id: string, userName?: string, userPassword?: string, currentPassword?: string) => {
+const updateUser = async (_id: string, userName?: string, phoneNumber?: string, userPassword?: string, currentPassword?: string) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const user = await userModel.findById(_id);
@@ -131,6 +131,7 @@ const updateUser = async (_id: string, userName?: string, userPassword?: string,
 
     const updateData: any = {};
     if (userName) updateData.userName = userName;
+    if (phoneNumber !== undefined) updateData.phoneNumber = phoneNumber;
     if (userPassword) {
         if (!currentPassword) {
             throw new AppError(MESSAGES.CURRENT_PASSWORD_REQUIRED, StatusCode.BAD_REQUEST);
@@ -140,13 +141,13 @@ const updateUser = async (_id: string, userName?: string, userPassword?: string,
         updateData.userPassword = await bcrypt.hash(userPassword, 10);
     }
 
-    const updatedUser = await userModel.findByIdAndUpdate(_id, updateData, { new: true }).select('-userPassword -refreshTokens -resetPasswordToken -resetPasswordExpires');
+    const updatedUser = await userModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' }).select('-userPassword -refreshTokens -resetPasswordToken -resetPasswordExpires');
     return updatedUser;
 }
 const deleteUser = async (_id: string) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     // Soft delete user and clear refreshTokens to log them out
-    const result = await userModel.findByIdAndUpdate(_id, { userStatus: false, isDeleted: true, refreshTokens: [] }, { new: true });
+    const result = await userModel.findByIdAndUpdate(_id, { userStatus: false, isDeleted: true, refreshTokens: [] }, { returnDocument: 'after' });
     if (!result) throw new AppError(MESSAGES.USER_NOT_FOUND, StatusCode.NOT_FOUND);
     return result;
 
@@ -154,21 +155,47 @@ const deleteUser = async (_id: string) => {
 const updateRole = async (_id: string, userRole: string) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_USER_ID, StatusCode.BAD_REQUEST);
     if (!userRole) throw new AppError(MESSAGES.MISSING_ROLE_ID, StatusCode.BAD_REQUEST);
-    const result = await userModel.findByIdAndUpdate(_id, { userRole }, { new: true });
+    const result = await userModel.findByIdAndUpdate(_id, { userRole }, { returnDocument: 'after' });
     if (!result) throw new AppError(MESSAGES.USER_NOT_FOUND, StatusCode.NOT_FOUND);
     return result;
 }
-const getAllUser = async (query: { page?: string; limit?: string } = {}) => {
+const getAllUser = async (query: { page?: string; limit?: string; search?: string } = {}) => {
     const page = parseInt(query.page || '1', 10) || 1;
     const limit = parseInt(query.limit || '10', 10) || 10;
     const skip = (page - 1) * limit;
 
-    const totalDocuments = await userModel.countDocuments({ isDeleted: false });
-    const result = await userModel.find({ isDeleted: false })
+    const filterQuery: any = { isDeleted: false };
+    if (query.search) {
+        filterQuery.$or = [
+            { userName: { $regex: query.search, $options: 'i' } },
+            { userEmail: { $regex: query.search, $options: 'i' } }
+        ];
+    }
+
+    const totalDocuments = await userModel.countDocuments(filterQuery);
+    const result = await userModel.find(filterQuery)
         .select('-userPassword -refreshTokens -resetPasswordToken -resetPasswordExpires')
         .skip(skip)
-        .limit(limit);
+        .limit(limit)
+        .lean(); // Use lean to easily modify the returned objects
         
+    // Fetch default shipping address for each user
+    const usersWithPhone = await Promise.all(result.map(async (user: any) => {
+        const defaultAddress = await mongoose.model('ShippingAddress').findOne({ userId: user._id, isDefault: true });
+        if (defaultAddress) {
+            user.phoneNumber = defaultAddress.phone;
+        } else {
+            // Fallback to any shipping address if no default
+            const anyAddress = await mongoose.model('ShippingAddress').findOne({ userId: user._id });
+            if (anyAddress) {
+                user.phoneNumber = anyAddress.phone;
+            } else {
+                user.phoneNumber = null;
+            }
+        }
+        return user;
+    }));
+
     const totalPages = Math.ceil(totalDocuments / limit);
 
     return {
@@ -178,7 +205,7 @@ const getAllUser = async (query: { page?: string; limit?: string } = {}) => {
         limit,
         hasNext: page < totalPages,
         hasPrev: page > 1,
-        users: result 
+        users: usersWithPhone 
     };
 }
 const getUserById = async (_id: string) => {
@@ -193,7 +220,7 @@ const getUserByEmail = async (userEmail: string) => {
 }
 const updateStatus = async (_id: string, userStatus: boolean) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    const updatedUser = await userModel.findByIdAndUpdate(_id, { userStatus }, { new: true });
+    const updatedUser = await userModel.findByIdAndUpdate(_id, { userStatus }, { returnDocument: 'after' });
     if (!updatedUser) throw new AppError(MESSAGES.USER_NOT_FOUND, StatusCode.NOT_FOUND);
     return updatedUser;
 }

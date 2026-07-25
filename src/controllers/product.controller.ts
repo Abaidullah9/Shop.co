@@ -5,18 +5,19 @@ import productServices from "../services/product.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";
 import roleModel from "../models/role.model";
+import { AppError } from "../utils/helper/AppError";
 
 import { uploadImageToCloudinary, deleteImageFromCloudinary } from "../utils/helper/cloudinary";
 
 const addProduct = catchAsync(async (req: Request, res: Response) => {
     const body: CreateProductDto = req.body;
-    let uploadedImages: {url: string, public_id: string}[] = [];
-    
+    let uploadedImages: { url: string, public_id: string }[] = [];
+
     // If files are uploaded (via upload.array('images')), upload them to Cloudinary
     if (req.files && Array.isArray(req.files)) {
         const uploadPromises = req.files.map(file => uploadImageToCloudinary(file.buffer, "ecommerce/products"));
         uploadedImages = await Promise.all(uploadPromises);
-        
+
         // Map URLs to the expected productImages format
         body.productImages = uploadedImages.map((img, index) => ({
             url: img.url,
@@ -30,7 +31,7 @@ const addProduct = catchAsync(async (req: Request, res: Response) => {
     } catch (error) {
         if (uploadedImages.length > 0) {
             for (const img of uploadedImages) {
-                await deleteImageFromCloudinary(img.public_id).catch(() => {}); // silent fail on cleanup
+                await deleteImageFromCloudinary(img.public_id).catch(() => { }); // silent fail on cleanup
             }
         }
         throw error;
@@ -99,6 +100,12 @@ const updateStatus = catchAsync(async (req: Request, res: Response) => {
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.PRODUCT_STATUS_UPDATED_SUCCESSFULLY, data: updatedProduct });
 });
 
+const bulkImport = catchAsync(async (req: Request, res: Response) => {
+    if (!req.file) throw new AppError('No CSV file uploaded', StatusCode.BAD_REQUEST);
+    const importedProducts = await productServices.bulkImport(req.file.buffer);
+    res.status(StatusCode.OK).json({ success: true, message: `Imported ${importedProducts.length} products`, data: importedProducts });
+});
+
 export default {
     addProduct,
     getAllProduct,
@@ -108,6 +115,7 @@ export default {
     getTopSelling,
     updateProduct,
     deleteProduct,
-    updateStatus
+    updateStatus,
+    bulkImport
 }
 

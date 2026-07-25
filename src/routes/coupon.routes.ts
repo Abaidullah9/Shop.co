@@ -3,7 +3,7 @@ import { isAuthenticated, isAdmin, attachUser } from "../middlewares/auth.middle
 import couponController from "../controllers/coupon.controller";
 import { generalApiLimiter } from "../middlewares/rateLimiter";
 import { validateResource } from "../middlewares/validateResource";
-import { createCouponSchema, updateCouponSchema, updateStatusSchema } from "../utils/validations/schemas";
+import { createCouponSchema, updateCouponSchema, updateStatusSchema } from "../../shared/src/schemas";
 
 const router = Router();
 

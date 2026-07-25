@@ -8,7 +8,7 @@ import roleModel from "../models/role.model";
 
 const addOrder = catchAsync(async (req: Request, res: Response) => {
     const orderData: CreateOrderDto = req.body;
-    
+
     const userId = req.user?._id;
     const uuid = req.cookies?.guestUuid;
 
@@ -36,6 +36,15 @@ const getOrderById = catchAsync(async (req: Request, res: Response) => {
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ORDER_FETCHED_SUCCESSFULLY, data: orderById });
 });
 
+const bulkUpdateStatus = catchAsync(async (req: Request, res: Response) => {
+    const { orderIds, toStatus } = req.body;
+    if (!orderIds || !Array.isArray(orderIds) || !toStatus) {
+        return res.status(StatusCode.BAD_REQUEST).json({ success: false, message: "orderIds array and toStatus are required" });
+    }
+    const result = await orderServices.bulkUpdateStatus(orderIds, toStatus);
+    res.status(StatusCode.OK).json({ success: true, message: `Successfully updated ${result.modifiedCount} orders`, data: result });
+});
+
 const getMyOrders = catchAsync(async (req: Request, res: Response) => {
     const userId = req.user?._id;
     if (!userId) return res.status(StatusCode.UNAUTHORIZED).json({ success: false, message: "Not authenticated" });
@@ -58,6 +67,7 @@ const deleteOrder = catchAsync(async (req: Request, res: Response) => {
 
 const cancelOrder = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
+    const { abandon } = req.query;
     const userId = req.user?._id?.toString();
     const uuid = req.cookies?.guestUuid;
     let isAdminUser = false;
@@ -67,7 +77,7 @@ const cancelOrder = catchAsync(async (req: Request, res: Response) => {
             isAdminUser = true;
         }
     }
-    const cancelledOrder = await orderServices.cancelOrder(_id as string, isAdminUser, userId, uuid);
+    const cancelledOrder = await orderServices.cancelOrder(_id as string, isAdminUser, userId, uuid, abandon === 'true');
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ORDER_CANCELLED_SUCCESSFULLY, data: cancelledOrder });
 });
 
@@ -78,6 +88,8 @@ const updateStatus = catchAsync(async (req: Request, res: Response) => {
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ORDER_STATUS_UPDATED_SUCCESSFULLY, data: updatedOrder });
 });
 
+
+
 export default {
     addOrder,
     getAllOrder,
@@ -86,5 +98,6 @@ export default {
     updateOrder,
     deleteOrder,
     cancelOrder,
-    updateStatus
+    updateStatus,
+    bulkUpdateStatus
 }

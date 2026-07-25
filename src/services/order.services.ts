@@ -17,6 +17,16 @@ import paymentServices from "./payment.services";
 import { PaymentStatus, StatusCode } from "../utils/helper/constants/enum";
 import { AppError } from "../utils/helper/AppError";
 import { executeTransaction, processOrderRefund, handleStockTransition, deactivateIfOutOfStock } from "../utils/helper/service.helpers";
+
+const ORDER_TRANSITIONS: Record<string, string[]> = {
+    [OrderStatus.PENDING]: [OrderStatus.PROCESSING, OrderStatus.CANCELLED],
+    [OrderStatus.PROCESSING]: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
+    [OrderStatus.SHIPPED]: [OrderStatus.DELIVERED, OrderStatus.RETURNED],
+    [OrderStatus.DELIVERED]: [OrderStatus.RETURNED],
+    [OrderStatus.CANCELLED]: [],
+    [OrderStatus.RETURNED]: []
+};
+
 const addOrder = async (userId: string | undefined, uuid: string | undefined, orderData: CreateOrderDto) => {
     const session = await mongoose.startSession();
 
@@ -137,7 +147,7 @@ const addOrder = async (userId: string | undefined, uuid: string | undefined, or
                         stockQuantity: { $gte: item.quantityOrderedByUser }
                     },
                     { $inc: { stockQuantity: -item.quantityOrderedByUser } },
-                    { session, new: true }
+                    { session, returnDocument: 'after' }
                 );
                 if (!updatedVariant) {
                     throw new AppError(MESSAGES.INSUFFICIENT_STOCK, StatusCode.BAD_REQUEST);
@@ -205,7 +215,7 @@ const addOrder = async (userId: string | undefined, uuid: string | undefined, or
                 const updatedCoupon = await couponModel.findOneAndUpdate(
                     query,
                     updateDoc,
-                    { session, new: true }
+                    { session, returnDocument: 'after' }
                 );
 
                 if (!updatedCoupon) {
@@ -213,14 +223,16 @@ const addOrder = async (userId: string | undefined, uuid: string | undefined, or
                 }
             }
 
-            // 8. Wipe Cart
-            await cartModel.findByIdAndDelete(cart._id, { session });
+            // 8. Wipe Cart (for COD only, Stripe wipes on webhook success)
+            if (orderData.paymentMethod === 'COD') {
+                await cartModel.findByIdAndDelete(cart._id, { session });
+            }
 
             return newOrder[0];
         });
 
         session.endSession();
-        
+
         // Post-transaction: Send Order Confirmation Email
         if (result && result.userId) {
             userModel.findById(result.userId).then(user => {
@@ -229,7 +241,7 @@ const addOrder = async (userId: string | undefined, uuid: string | undefined, or
                 }
             }).catch(console.error);
         }
-        
+
         return result;
     } catch (error: unknown) {
         session.endSession();
@@ -242,7 +254,7 @@ const addOrder = async (userId: string | undefined, uuid: string | undefined, or
     }
 }
 
-const getAllOrder = async (query: { page?: string; limit?: string; sort?: string } = {}) => {
+const getAllOrder = async (query: { page?: string; limit?: string; sort?: string; status?: string; search?: string } = {}) => {
     const page = parseInt(query.page || '1', 10) || 1;
     const limit = parseInt(query.limit || '10', 10) || 10;
     const skip = (page - 1) * limit;
@@ -259,8 +271,22 @@ const getAllOrder = async (query: { page?: string; limit?: string; sort?: string
         });
     }
 
-    const totalDocuments = await orderModel.countDocuments({ isDeleted: false });
-    const allOrders = await orderModel.find({ isDeleted: false })
+    const filterQuery: any = { isDeleted: false };
+    if (query.status) {
+        filterQuery.orderStatus = query.status;
+    }
+    
+    // We handle search after population because it searches user name
+    // Alternatively, we can search by order _id directly:
+    if (query.search) {
+        if (mongoose.Types.ObjectId.isValid(query.search)) {
+            filterQuery._id = query.search;
+        }
+    }
+
+    const totalDocuments = await orderModel.countDocuments(filterQuery);
+    const allOrders = await orderModel.find(filterQuery)
+        .populate('userId', 'userName userEmail')
         .sort(sortObj)
         .skip(skip)
         .limit(limit);
@@ -280,7 +306,7 @@ const getAllOrder = async (query: { page?: string; limit?: string; sort?: string
 }
 
 const getOrderById = async (_id: string, isAdminUser: boolean = false, userId?: string, uuid?: string) => {
-    const order = await orderModel.findOne({ _id, isDeleted: false });
+    const order = await orderModel.findOne({ _id, isDeleted: false }).populate('userId', 'userName userEmail');
     if (!order) return null;
 
     // Ownership check: if requester is not admin, verify they own this order
@@ -315,16 +341,7 @@ const updateOrder = async (_id: string, updateData: Partial<IOrder>) => {
         let shouldRefund = false;
         if (newStatus && previousStatus !== newStatus) {
             // State Machine Validation
-            const validTransitions: Record<string, string[]> = {
-                [OrderStatus.PENDING]: [OrderStatus.PROCESSING, OrderStatus.CANCELLED],
-                [OrderStatus.PROCESSING]: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
-                [OrderStatus.SHIPPED]: [OrderStatus.DELIVERED, OrderStatus.RETURNED],
-                [OrderStatus.DELIVERED]: [OrderStatus.RETURNED],
-                [OrderStatus.CANCELLED]: [],
-                [OrderStatus.RETURNED]: []
-            };
-
-            if (!validTransitions[previousStatus as string]?.includes(newStatus)) {
+            if (!ORDER_TRANSITIONS[previousStatus as string]?.includes(newStatus)) {
                 throw new AppError(`Illegal order status transition from ${previousStatus} to ${newStatus}`, StatusCode.BAD_REQUEST);
             }
 
@@ -353,13 +370,35 @@ const updateOrder = async (_id: string, updateData: Partial<IOrder>) => {
         delete safeUpdateData.userId;
         delete safeUpdateData.guestUuid;
 
-        const updatedOrder = await orderModel.findByIdAndUpdate(_id, safeUpdateData, { new: true, session });
+        const updatedOrder = await orderModel.findByIdAndUpdate(_id, safeUpdateData, { returnDocument: 'after', session });
         return { updatedOrder, shouldRefund };
     });
 
     session.endSession();
     if (result.shouldRefund && result.updatedOrder) await processOrderRefund(result.updatedOrder);
     return result.updatedOrder;
+}
+
+const bulkUpdateStatus = async (orderIds: string[], toStatus: string) => {
+    if (!orderIds || !toStatus) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
+
+    // Find all matching orders
+    const matchingOrders = await orderModel.find({ _id: { $in: orderIds }, isDeleted: false });
+    
+    let modifiedCount = 0;
+    
+    // Process each one individually since we need to run stock transitions
+    for (const order of matchingOrders) {
+        try {
+            await updateOrder(order._id.toString(), { orderStatus: toStatus as OrderStatus });
+            modifiedCount++;
+        } catch (error) {
+            console.error(`Failed to bulk update order ${order._id}:`, error);
+            // Continue processing others
+        }
+    }
+    
+    return { modifiedCount, totalMatched: matchingOrders.length };
 }
 
 const deleteOrder = async (_id: string) => {
@@ -382,7 +421,7 @@ const deleteOrder = async (_id: string) => {
         const deletedOrder = await orderModel.findByIdAndUpdate(
             _id,
             { isDeleted: true, orderStatus: OrderStatus.CANCELLED },
-            { new: true, session }
+            { returnDocument: 'after', session }
         );
         return { deletedOrder, shouldRefund };
     });
@@ -392,7 +431,7 @@ const deleteOrder = async (_id: string) => {
     return result.deletedOrder;
 }
 
-const cancelOrder = async (_id: string, isAdminUser: boolean = false, userId?: string, uuid?: string) => {
+const cancelOrder = async (_id: string, isAdminUser: boolean = false, userId?: string, uuid?: string, abandon: boolean = false) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
     const session = await mongoose.startSession();
@@ -415,6 +454,9 @@ const cancelOrder = async (_id: string, isAdminUser: boolean = false, userId?: s
             shouldRefund = true;
 
             existingOrder.orderStatus = OrderStatus.CANCELLED;
+            if (abandon) {
+                existingOrder.isDeleted = true;
+            }
             await existingOrder.save({ session });
         }
 
@@ -434,6 +476,13 @@ const updateStatus = async (_id: string, newStatus: OrderStatus) => {
     const result = await executeTransaction(session, async () => {
         const existingOrder = await orderModel.findOne({ _id, isDeleted: false }).session(session);
         if (!existingOrder) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
+
+        // State Machine Validation
+        if (newStatus && existingOrder.orderStatus !== newStatus) {
+            if (!ORDER_TRANSITIONS[existingOrder.orderStatus as string]?.includes(newStatus)) {
+                throw new AppError(`Illegal order status transition from ${existingOrder.orderStatus} to ${newStatus}`, StatusCode.BAD_REQUEST);
+            }
+        }
 
         let shouldRefund = false;
         if (existingOrder.orderStatus !== newStatus) {
@@ -466,5 +515,6 @@ export default {
     updateOrder,
     deleteOrder,
     cancelOrder,
-    updateStatus
+    updateStatus,
+    bulkUpdateStatus
 }

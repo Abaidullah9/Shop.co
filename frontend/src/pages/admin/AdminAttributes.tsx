@@ -81,20 +81,20 @@ const AdminAttributes = () => {
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
         {/* List */}
         <div style={{ flex: 2, backgroundColor: 'var(--color-white)', borderRadius: '12px', border: '1px solid var(--color-gray-100)', overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead style={{ backgroundColor: 'var(--color-gray-50)', borderBottom: '1px solid var(--color-gray-100)' }}>
+          <table className="admin-table">
+            <thead>
               <tr>
-                <th style={{ padding: '16px', textTransform: 'capitalize' }}>{activeTab.slice(0, -1)} Name</th>
-                <th style={{ padding: '16px', textAlign: 'right' }}>Actions</th>
+                <th>{activeTab.slice(0, -1)} Name</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item._id} style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
-                  <td style={{ padding: '16px', fontWeight: 500 }}>
+                <tr key={item._id}>
+                  <td>
                     {item.categoryName || item.brandName || item.productColorName || item.sizeName}
                   </td>
-                  <td style={{ padding: '16px', textAlign: 'right' }}>
+                  <td>
                     <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }} onClick={() => handleDelete(item._id)}>
                       <Trash2 size={16} />
                     </button>

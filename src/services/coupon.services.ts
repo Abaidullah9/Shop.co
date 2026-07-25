@@ -49,7 +49,7 @@ const updateCoupon = async (_id: string, updateData: Partial<CreateCouponDto>) =
         if (new Date(updateData.startDate) >= new Date(updateData.expiryDate)) throw new AppError(MESSAGES.EXPIRY_DATE_AFTER_START_DATE, StatusCode.BAD_REQUEST);
     }
     
-    const updatedCoupon = await couponModel.findByIdAndUpdate(_id, updateData, { new: true });
+    const updatedCoupon = await couponModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
     if (!updatedCoupon) throw new AppError(MESSAGES.COUPON_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedCoupon;
@@ -67,7 +67,7 @@ const deleteCoupon = async (_id: string) => {
 const updateStatus = async (_id: string, isActive: boolean) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const updatedCoupon = await couponModel.findByIdAndUpdate(_id, { isActive }, { new: true });
+    const updatedCoupon = await couponModel.findByIdAndUpdate(_id, { isActive }, { returnDocument: 'after' });
     if (!updatedCoupon) throw new AppError(MESSAGES.COUPON_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedCoupon;

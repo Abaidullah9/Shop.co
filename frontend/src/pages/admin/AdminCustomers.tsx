@@ -1,16 +1,23 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
+import { useAuth } from '../../context/AuthContext';
+import { Trash2, Edit, X, Save } from 'lucide-react';
 import api from '../../services/api';
 
 const AdminCustomers = () => {
+  const { user } = useAuth();
   const [customers, setCustomers] = useState<any[]>([]);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [searchFilter, setSearchFilter] = useState('');
+  const [editingCustomer, setEditingCustomer] = useState<any>(null);
+  const [editName, setEditName] = useState('');
+  const [saving, setSaving] = useState(false);
   const limit = 10;
 
-  useEffect(() => {
-    api.get(`/users?page=${page}&limit=${limit}`)
+  const fetchCustomers = () => {
+    api.get(`/users?page=${page}&limit=${limit}&search=${searchFilter}`)
       .then(res => {
         setCustomers(res.data.data.users || []);
         setTotalPages(res.data.data.totalPages || 1);
@@ -18,34 +25,99 @@ const AdminCustomers = () => {
       .catch(() => {
         setError('Failed to load customers.');
       });
-  }, [page]);
+  };
+
+  useEffect(() => {
+    fetchCustomers();
+  }, [page, searchFilter]);
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Are you sure you want to delete this customer?')) return;
+    try {
+      await api.delete(`/users/${id}`);
+      toast.success('Customer deleted');
+      fetchCustomers();
+    } catch (error) {
+      console.error(error);
+      toast.error('Failed to delete customer');
+    }
+  };
+
+  const openEdit = (c: any) => {
+    setEditingCustomer(c);
+    setEditName(c.userName);
+  };
+
+    const handleSaveEdit = async () => {
+    if (!editName.trim()) {
+      toast.error('Name cannot be empty');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.put(`/users/admin/${editingCustomer._id}`, { userName: editName });
+      toast.success('Customer updated');
+      setEditingCustomer(null);
+      fetchCustomers();
+    } catch (error) {
+      console.error(error);
+      toast.error('Failed to update customer');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <div className="admin-customers">
-      <h1 style={{ fontSize: '1.5rem', marginBottom: '24px' }}>Customer List</h1>
+    <div className="admin-customers" style={{ position: 'relative' }}>
+      <div className="flex justify-between items-center" style={{ marginBottom: '24px' }}>
+        <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Customer List</h1>
+        <div className="flex gap-sm items-center">
+          <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--color-gray-600)', whiteSpace: 'nowrap' }}>Filter by:</span>
+          <input 
+            type="text" 
+            className="input" 
+            placeholder="Search customers..." 
+            style={{ padding: '8px 12px', fontSize: '0.875rem', width: '250px' }}
+            value={searchFilter}
+            onChange={(e) => {
+              setSearchFilter(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+      </div>
       {error && <div style={{ padding: '16px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '24px' }}>{error}</div>}
       <div style={{ backgroundColor: 'var(--color-white)', borderRadius: '12px', border: '1px solid var(--color-gray-100)', overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-          <thead style={{ backgroundColor: 'var(--color-gray-50)', borderBottom: '1px solid var(--color-gray-100)' }}>
+        <table className="admin-table">
+          <thead>
             <tr>
-              <th style={{ padding: '16px' }}>Name</th>
-              <th style={{ padding: '16px' }}>Email</th>
-              <th style={{ padding: '16px' }}>Phone</th>
-              <th style={{ padding: '16px' }}>Status</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Phone (Shipping)</th>
+              <th>Status</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {customers.map((c) => (
-              <tr key={c._id} style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
-                <td style={{ padding: '16px' }}>{c.userName}</td>
-                <td style={{ padding: '16px' }}>{c.userEmail}</td>
-                <td style={{ padding: '16px' }}>{c.phoneNumber || 'N/A'}</td>
-                <td style={{ padding: '16px' }}>
+              <tr key={c._id}>
+                <td>{c.userName}</td>
+                <td>{c.userEmail}</td>
+                <td>{c.phoneNumber || 'N/A'}</td>
+                <td>
                   <button 
                     onClick={async () => {
+                      if (c._id === user?._id && c.userStatus === true) {
+                        if (!window.confirm("Are you sure you want to deactivate your own admin account? You will be logged out immediately.")) {
+                          return;
+                        }
+                      }
                       try {
                         await api.patch(`/users/${c._id}/status`, { status: !c.userStatus });
                         setCustomers(customers.map(cust => cust._id === c._id ? { ...cust, userStatus: !c.userStatus } : cust));
+                        if (c._id === user?._id && c.userStatus === true) {
+                          window.location.href = '/';
+                        }
                       } catch (error) {
                         console.error(error);
                         toast.error('Failed to update status');
@@ -63,11 +135,19 @@ const AdminCustomers = () => {
                     {c.userStatus ? 'Active' : 'Inactive'}
                   </button>
                 </td>
+                <td>
+                  <button onClick={() => openEdit(c)} className="btn btn-outline" style={{ padding: '8px', marginRight: '8px' }}>
+                    <Edit size={16} />
+                  </button>
+                  <button onClick={() => handleDelete(c._id)} className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }}>
+                    <Trash2 size={16} />
+                  </button>
+                </td>
               </tr>
             ))}
             {customers.length === 0 && (
               <tr>
-                <td colSpan={4} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
+                <td colSpan={5} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
                   No customers found.
                 </td>
               </tr>
@@ -95,6 +175,38 @@ const AdminCustomers = () => {
           </div>
         )}
       </div>
+
+      {editingCustomer && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div style={{
+            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '12px',
+            width: '100%', maxWidth: '400px'
+          }}>
+            <div className="flex justify-between items-center" style={{ marginBottom: '16px' }}>
+              <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Edit Customer</h2>
+              <button onClick={() => setEditingCustomer(null)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="input-group">
+              <label className="label">Name</label>
+              <input type="text" className="input" value={editName} onChange={e => setEditName(e.target.value)} />
+            </div>
+            <div className="flex gap-sm" style={{ marginTop: '24px' }}>
+              <button className="btn btn-primary flex-1" onClick={handleSaveEdit} disabled={saving}>
+                <Save size={16} /> {saving ? 'Saving...' : 'Save'}
+              </button>
+              <button className="btn btn-outline flex-1" onClick={() => setEditingCustomer(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

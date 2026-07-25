@@ -28,7 +28,8 @@ const AdminEditProduct = () => {
         setCategories(catRes.data.data);
         setBrands(brandRes.data.data);
         
-        const product = prodRes.data.data.product;
+        // Backend returns the product directly at .data (getProductById)
+        const product = prodRes.data.data;
         setFormData({
           productName: product.productName || '',
           productDescription: product.productDescription || '',

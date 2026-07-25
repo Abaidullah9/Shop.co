@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 import './Auth.css';
 
@@ -10,6 +11,7 @@ const Register = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   
+  const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -18,12 +20,19 @@ const Register = () => {
     setLoading(true);
 
     try {
-      await api.post('/users', {
+      const response = await api.post('/users', {
         userName: name,
         userEmail: email,
         userPassword: password
       });
-      navigate('/auth/login');
+      
+      // Backend sets httpOnly auth cookies automatically.
+      // Update the auth context with the returned user data.
+      const userData = response.data?.data;
+      if (userData) {
+        login(userData);
+      }
+      navigate('/');
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       setError(error.response?.data?.message || 'Failed to register. Please try again.');

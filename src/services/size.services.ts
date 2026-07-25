@@ -39,7 +39,7 @@ const deleteSize = async (_id : string)=>{
 const updateStatus = async (_id: string, sizeStatus: boolean) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const updatedSize = await sizeModel.findByIdAndUpdate(_id, { sizeStatus }, { new: true });
+    const updatedSize = await sizeModel.findByIdAndUpdate(_id, { sizeStatus }, { returnDocument: 'after' });
     if (!updatedSize) throw new AppError(MESSAGES.SIZE_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedSize;

@@ -55,7 +55,7 @@ const updateProductVariant = async (_id: string, updateData: Partial<CreateProdu
         if (existingSku) throw new AppError(MESSAGES.SKU_ALREADY_EXISTS, StatusCode.BAD_REQUEST);
     }
 
-    const updatedProductVariant = await productVariantModel.findByIdAndUpdate(_id, updateData, { new: true });
+    const updatedProductVariant = await productVariantModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
     if (!updatedProductVariant) throw new AppError(MESSAGES.PRODUCTVARIANT_NOT_FOUND, StatusCode.NOT_FOUND);
     
     if (updateData.stockQuantity !== undefined && updateData.stockQuantity > 0 && (updateData as any).isActive !== false) {
@@ -68,7 +68,7 @@ const updateProductVariant = async (_id: string, updateData: Partial<CreateProdu
 const deleteProductVariant = async (_id: string) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const deletedProductVariant = await productVariantModel.findByIdAndUpdate(_id, { isDeleted: true }, { new: true });
+    const deletedProductVariant = await productVariantModel.findByIdAndUpdate(_id, { isDeleted: true }, { returnDocument: 'after' });
     if (!deletedProductVariant) throw new AppError(MESSAGES.PRODUCTVARIANT_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return deletedProductVariant;
@@ -77,7 +77,7 @@ const deleteProductVariant = async (_id: string) => {
 const updateStatus = async (_id: string, isActive: boolean) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const updatedProductVariant = await productVariantModel.findByIdAndUpdate(_id, { isActive }, { new: true });
+    const updatedProductVariant = await productVariantModel.findByIdAndUpdate(_id, { isActive }, { returnDocument: 'after' });
     if (!updatedProductVariant) throw new AppError(MESSAGES.PRODUCTVARIANT_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedProductVariant;

@@ -251,9 +251,17 @@ HOME PAGE - Premium Storefront Styles
 
 .style-grid {
   display: grid;
-  grid-template-columns: 1fr 2fr;
+  grid-template-columns: repeat(3, 1fr);
   grid-template-rows: 289px 289px;
   gap: 24px;
+}
+
+.style-card-narrow {
+  grid-column: span 1;
+}
+
+.style-card-wide {
+  grid-column: span 2;
 }
 
 .style-card {
@@ -455,6 +463,11 @@ HOME PAGE - Premium Storefront Styles
     grid-template-rows: auto;
   }
 
+  .style-card-narrow,
+  .style-card-wide {
+    grid-column: span 1;
+  }
+
   .style-card {
     min-height: 289px;
   }
@@ -501,7 +514,8 @@ HOME PAGE - Premium Storefront Styles
   }
 
   .products-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
   }
 
   .skeleton-grid {

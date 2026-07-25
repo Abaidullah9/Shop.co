@@ -32,7 +32,7 @@ export const startAbandonedCheckoutCron = () => {
                 const updatedOrder = await orderModel.findOneAndUpdate(
                     { _id: order._id, orderStatus: OrderStatus.PENDING },
                     { orderStatus: OrderStatus.CANCELLED },
-                    { new: true }
+                    { returnDocument: 'after' }
                 );
 
                 if (updatedOrder) {

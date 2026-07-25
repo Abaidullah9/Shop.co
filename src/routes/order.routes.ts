@@ -3,13 +3,14 @@ import { isAuthenticated, isAdmin, attachUser } from "../middlewares/auth.middle
 import orderController from "../controllers/order.controller";
 import { generalApiLimiter } from "../middlewares/rateLimiter";
 import { validateResource } from "../middlewares/validateResource";
-import { createOrderSchema, updateOrderStatusSchema } from "../utils/validations/schemas";
+import { createOrderSchema, updateOrderStatusSchema } from "../../shared/src/schemas";
 
 const router = Router();
 
 router.post("/", generalApiLimiter, attachUser, validateResource(createOrderSchema), orderController.addOrder);
 router.get("/", isAuthenticated, isAdmin, orderController.getAllOrder);
 router.get("/my-orders", isAuthenticated, orderController.getMyOrders);
+router.patch("/bulk-status", isAuthenticated, isAdmin, orderController.bulkUpdateStatus);
 router.get("/:_id", attachUser, orderController.getOrderById);
 router.put("/:_id", isAuthenticated, isAdmin, orderController.updateOrder);
 router.delete("/:_id", isAuthenticated, isAdmin, orderController.deleteOrder);

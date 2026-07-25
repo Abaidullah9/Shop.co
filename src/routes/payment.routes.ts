@@ -7,6 +7,7 @@ const router = Router();
 
 router.post("/", isAuthenticated, isAdmin, paymentController.addPayment);
 router.post("/create-checkout-session", generalApiLimiter, attachUser, paymentController.createCheckoutSession);
+router.get("/session/:transactionId", attachUser, paymentController.verifyCheckoutSession);
 router.post("/webhook", paymentController.webhook);
 router.get("/", isAuthenticated, isAdmin, paymentController.getAllPayment);
 router.get("/:_id", attachUser, paymentController.getPaymentById);

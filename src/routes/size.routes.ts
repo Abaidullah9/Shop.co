@@ -2,7 +2,7 @@ import { Router } from "express";
 import { isAuthenticated, isAdmin, attachUser } from "../middlewares/auth.middleware";
 import sizeController from "../controllers/size.controller";
 import { validateResource } from "../middlewares/validateResource";
-import { createSizeSchema, updateSizeSchema, updateStatusSchema } from "../utils/validations/schemas";
+import { createSizeSchema, updateSizeSchema, updateStatusSchema } from "../../shared/src/schemas";
 
 const router = Router();
 

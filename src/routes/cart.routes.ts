@@ -3,7 +3,7 @@ import { isAuthenticated, isAdmin, attachUser } from "../middlewares/auth.middle
 import cartController from "../controllers/cart.controller";
 import { generalApiLimiter } from "../middlewares/rateLimiter";
 import { validateResource } from "../middlewares/validateResource";
-import { addToCartSchema } from "../utils/validations/schemas";
+import { addToCartSchema } from "../../shared/src/schemas";
 
 const router = Router();
 

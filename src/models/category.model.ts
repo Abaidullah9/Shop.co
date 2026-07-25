@@ -13,7 +13,7 @@ export interface ICategory extends mongoose.Document {
 
 const categorySchema = new mongoose.Schema(
   {
-    categoryName: { type: String, required: [true, MESSAGES.CATEGORY_NAME_IS_REQUIRED] },
+    categoryName: { type: String, required: [true, MESSAGES.CATEGORY_NAME_IS_REQUIRED], unique: true },
     parentCategoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null },
     categoryImage: { type: String, required: [true, MESSAGES.CATEGORY_IMAGE_IS_REQUIRED] },
     categoryDescription: { type: String },

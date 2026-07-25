@@ -76,25 +76,25 @@ const AdminCoupons = () => {
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
         {/* Existing Coupons Table */}
         <div style={{ flex: 2, backgroundColor: 'var(--color-white)', borderRadius: '12px', border: '1px solid var(--color-gray-100)', overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead style={{ backgroundColor: 'var(--color-gray-50)', borderBottom: '1px solid var(--color-gray-100)' }}>
+          <table className="admin-table">
+            <thead>
               <tr>
-                <th style={{ padding: '16px' }}>Code</th>
-                <th style={{ padding: '16px' }}>Type</th>
-                <th style={{ padding: '16px' }}>Value</th>
-                <th style={{ padding: '16px' }}>Usage</th>
-                <th style={{ padding: '16px' }}>Status</th>
-                <th style={{ padding: '16px', textAlign: 'right' }}>Actions</th>
+                <th>Code</th>
+                <th>Type</th>
+                <th>Value</th>
+                <th>Usage</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {coupons.map((coupon) => (
-                <tr key={coupon._id} style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
-                  <td style={{ padding: '16px', fontFamily: 'monospace', fontWeight: 'bold' }}>{coupon.couponCode}</td>
-                  <td style={{ padding: '16px', textTransform: 'capitalize' }}>{coupon.couponType}</td>
-                  <td style={{ padding: '16px' }}>{coupon.couponType === 'percentage' ? `${coupon.discount}%` : `$${coupon.discount}`}</td>
-                  <td style={{ padding: '16px' }}>{coupon.usedCount} / {coupon.usageLimit}</td>
-                  <td style={{ padding: '16px' }}>
+                <tr key={coupon._id}>
+                  <td>{coupon.couponCode}</td>
+                  <td>{coupon.couponType}</td>
+                  <td>{coupon.couponType === 'percentage' ? `${coupon.discount}%` : `$${coupon.discount}`}</td>
+                  <td>{coupon.usedCount} / {coupon.usageLimit}</td>
+                  <td>
                     <button 
                       onClick={async () => {
                         try {
@@ -117,7 +117,7 @@ const AdminCoupons = () => {
                       {coupon.isActive ? 'Active' : 'Inactive'}
                     </button>
                   </td>
-                  <td style={{ padding: '16px', textAlign: 'right' }}>
+                  <td>
                     <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }} onClick={() => handleDeleteCoupon(coupon._id)}>
                       <Trash2 size={16} />
                     </button>

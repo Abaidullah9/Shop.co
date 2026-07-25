@@ -49,7 +49,7 @@ const updateSale = async (_id: string, updateData: Partial<CreateSaleDto>) => {
         if (new Date(updateData.startDate) >= new Date(updateData.endDate)) throw new AppError(MESSAGES.END_DATE_AFTER_START_DATE, StatusCode.BAD_REQUEST);
     }
 
-    const updatedSale = await saleModel.findByIdAndUpdate(_id, updateData, { new: true });
+    const updatedSale = await saleModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
     if (!updatedSale) throw new AppError(MESSAGES.SALE_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedSale;
@@ -67,7 +67,7 @@ const deleteSale = async (_id: string) => {
 const updateStatus = async (_id: string, isActive: boolean) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const updatedSale = await saleModel.findByIdAndUpdate(_id, { isActive }, { new: true });
+    const updatedSale = await saleModel.findByIdAndUpdate(_id, { isActive }, { returnDocument: 'after' });
     if (!updatedSale) throw new AppError(MESSAGES.SALE_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedSale;

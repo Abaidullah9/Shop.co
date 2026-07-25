@@ -22,7 +22,7 @@ const getActionById = async (_id: string) => {
 const updateAction = async (_id: string, updateData: Partial<CreateActionDto>) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const updatedAction = await actionModel.findByIdAndUpdate(_id, updateData, { new: true });
+    const updatedAction = await actionModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
     if (!updatedAction) throw new AppError(MESSAGES.ACTION_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedAction;

@@ -4,7 +4,7 @@ import { User, PackageOpen, MapPin, LogOut } from 'lucide-react';
 import './User.css';
 
 const UserLayout = () => {
-  const { user, isLoading, logout } = useAuth();
+  const { user, isLoading, logout, isAdmin } = useAuth();
   const location = useLocation();
 
   if (isLoading) return <div className="container" style={{ padding: '100px 0', textAlign: 'center' }}>Loading...</div>;
@@ -47,6 +47,11 @@ const UserLayout = () => {
           >
             <MapPin size={18} /> Addresses
           </Link>
+          {isAdmin && (
+            <Link to="/admin" className="user-nav-item" style={{ marginTop: 'auto' }}>
+              <PackageOpen size={18} /> Admin Dashboard
+            </Link>
+          )}
           <button className="user-nav-item logout-btn" onClick={logout}>
             <LogOut size={18} /> Logout
           </button>

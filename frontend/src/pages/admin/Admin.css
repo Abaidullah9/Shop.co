@@ -353,3 +353,16 @@
   border-color: #111827;
   box-shadow: 0 0 0 3px rgba(17,24,39,0.08);
 }
+
+/* Force borders on all general .input fields used inside admin layout */
+.admin-layout .input,
+.admin-layout .input-group .input {
+  border: 1px solid #d1d5db;
+  background-color: #fff;
+}
+
+.admin-layout .input:focus,
+.admin-layout .input-group .input:focus {
+  border-color: #111827;
+  box-shadow: 0 0 0 3px rgba(17,24,39,0.08);
+}

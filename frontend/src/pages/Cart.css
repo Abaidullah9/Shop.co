@@ -90,6 +90,7 @@
   justify-content: space-between;
   margin-bottom: 16px;
   font-size: 1.1rem;
+  color: var(--color-gray-500);
 }
 
 .summary-row.total {
@@ -134,12 +135,25 @@
 }
 
 @media (max-width: 576px) {
+  .cart-title {
+    font-size: 2rem;
+  }
+
   .cart-item {
     flex-direction: column;
+    gap: var(--space-md);
   }
   
   .cart-item-image {
     width: 100%;
     height: 200px;
+  }
+
+  .cart-item-details {
+    width: 100%;
+  }
+
+  .cart-quantity-controls {
+    width: 100% !important;
   }
 }

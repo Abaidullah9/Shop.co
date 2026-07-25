@@ -1,6 +1,6 @@
 import { Outlet, Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { LayoutDashboard, Package, Tag, Settings, LogOut, ShoppingCart, Users } from 'lucide-react';
+import { LayoutDashboard, Package, Tag, Settings, LogOut, ShoppingCart, Users, Percent } from 'lucide-react';
 import './Admin.css';
 
 const AdminLayout = () => {
@@ -24,6 +24,7 @@ const AdminLayout = () => {
     { to: '/admin/products', label: 'Products', icon: <Package size={18} /> },
     { to: '/admin/attributes', label: 'Attributes', icon: <Settings size={18} /> },
     { to: '/admin/coupons', label: 'Coupons', icon: <Tag size={18} /> },
+    { to: '/admin/sales', label: 'Sales', icon: <Percent size={18} /> },
     { to: '/admin/users', label: 'Customers', icon: <Users size={18} /> },
   ];
 
@@ -31,13 +32,13 @@ const AdminLayout = () => {
     <div className="admin-layout">
       {/* Sidebar */}
       <aside className="admin-sidebar">
-        <div className="admin-brand">
+        <Link to="/admin" className="admin-brand" style={{ textDecoration: 'none' }}>
           <span className="admin-brand-logo">S</span>
           <div>
             <h2 className="admin-brand-name">SHOP.CO</h2>
             <p className="admin-brand-sub">Admin Panel</p>
           </div>
-        </div>
+        </Link>
 
         <nav className="admin-nav">
           {navItems.map(item => {

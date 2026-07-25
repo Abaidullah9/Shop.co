@@ -65,7 +65,7 @@ const updateRole = catchAsync(async(req : Request,res : Response)=>{
 })
 
 const getAllUser = catchAsync(async(req : Request,res : Response)=>{
-    const query = req.query as { page?: string; limit?: string };
+    const query = req.query as { page?: string; limit?: string; search?: string };
     const result = await userServices.getAllUser(query);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ALL_USERS_FETCHED_SUCCESSFULLY, data: result });
 })
@@ -94,8 +94,8 @@ const updateUser = catchAsync(async(req : Request,res : Response)=>{
     if (req.user?._id?.toString() !== _id) {
         throw new AppError("Unauthorized to update this profile", StatusCode.FORBIDDEN);
     }
-    const {userName, userPassword, currentPassword} = req.body;
-    const result = await userServices.updateUser(_id as string, userName, userPassword, currentPassword);
+    const {userName, phoneNumber, userPassword, currentPassword} = req.body;
+    const result = await userServices.updateUser(_id as string, userName, phoneNumber, userPassword, currentPassword);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.USER_UPDATED_SUCCESSFULLY, data: result });
 })
 
@@ -127,6 +127,14 @@ const getProfile = catchAsync(async (req: Request, res: Response) => {
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.USER_FETCHED_SUCCESSFULLY, data: userProfile });
 });
 
+const adminUpdateUser = catchAsync(async(req : Request,res : Response)=>{
+    const {_id} = req.params;
+    const {userName, userPassword} = req.body;
+    // Don't require currentPassword for admin
+    const result = await userServices.updateUser(_id as string, userName, undefined, userPassword, undefined);
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.USER_UPDATED_SUCCESSFULLY, data: result });
+})
+
 export default {
     registerUser,
     loginUser,
@@ -141,5 +149,6 @@ export default {
     updateStatus,
     forgotPassword,
     resetPassword,
-    getProfile
+    getProfile,
+    adminUpdateUser
 }

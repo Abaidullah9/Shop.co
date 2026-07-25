@@ -86,27 +86,55 @@ const AdminProductVariants = () => {
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
         {/* Existing Variants Table */}
         <div style={{ flex: 2, backgroundColor: 'var(--color-white)', borderRadius: '12px', border: '1px solid var(--color-gray-100)', overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead style={{ backgroundColor: 'var(--color-gray-50)', borderBottom: '1px solid var(--color-gray-100)' }}>
+          <table className="admin-table">
+            <thead>
               <tr>
-                <th style={{ padding: '16px' }}>SKU</th>
-                <th style={{ padding: '16px' }}>Color</th>
-                <th style={{ padding: '16px' }}>Size</th>
-                <th style={{ padding: '16px' }}>Price</th>
-                <th style={{ padding: '16px' }}>Stock</th>
-                <th style={{ padding: '16px' }}>Status</th>
-                <th style={{ padding: '16px', textAlign: 'right' }}>Actions</th>
+                <th>SKU</th>
+                <th>Color</th>
+                <th>Size</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {product.variants?.map((variant: any) => (
-                <tr key={variant._id} style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
-                  <td style={{ padding: '16px', fontFamily: 'monospace' }}>{variant.sku}</td>
-                  <td style={{ padding: '16px' }}>{variant.colorId?.productColorName || 'N/A'}</td>
-                  <td style={{ padding: '16px' }}>{variant.sizeId?.sizeName || 'N/A'}</td>
-                  <td style={{ padding: '16px' }}>${variant.variantPrice}</td>
-                  <td style={{ padding: '16px' }}>{variant.stockQuantity}</td>
-                  <td style={{ padding: '16px' }}>
+                <tr key={variant._id}>
+                  <td>{variant.sku}</td>
+                  <td>{variant.colorId?.productColorName || 'N/A'}</td>
+                  <td>{variant.sizeId?.sizeName || 'N/A'}</td>
+                  <td>${variant.variantPrice}</td>
+                  <td>
+                    <input 
+                      type="number" 
+                      min="0"
+                      defaultValue={variant.stockQuantity}
+                      onBlur={async (e) => {
+                        const newQty = parseInt(e.target.value, 10);
+                        if (isNaN(newQty) || newQty < 0 || newQty === variant.stockQuantity) return;
+                        try {
+                          await api.put(`/productVariants/${variant._id}`, { stockQuantity: newQty });
+                          toast.success('Stock updated');
+                          fetchProductAndVariants();
+                        } catch (error) {
+                          console.error(error);
+                          toast.error('Failed to update stock');
+                          e.target.value = String(variant.stockQuantity); // Revert
+                        }
+                      }}
+                      style={{ 
+                        width: '70px', 
+                        padding: '6px 8px',
+                        border: '1px solid var(--color-gray-300)',
+                        borderRadius: '8px',
+                        fontSize: '0.875rem',
+                        textAlign: 'center',
+                        outline: 'none'
+                      }}
+                    />
+                  </td>
+                  <td>
                     <button 
                       onClick={async () => {
                         try {
@@ -129,7 +157,7 @@ const AdminProductVariants = () => {
                       {variant.isActive ? 'Active' : 'Inactive'}
                     </button>
                   </td>
-                  <td style={{ padding: '16px', textAlign: 'right' }}>
+                  <td>
                     <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }} onClick={() => handleDeleteVariant(variant._id)}>
                       <Trash2 size={16} />
                     </button>

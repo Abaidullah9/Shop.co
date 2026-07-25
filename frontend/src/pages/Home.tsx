@@ -143,7 +143,7 @@ const Home = () => {
       </section>
 
       {/* Brands Strip */}
-      <div className="brands-strip">
+      <div id="brands" className="brands-strip">
         <div className="container brands-container">
           {['VERSACE', 'ZARA', 'GUCCI', 'PRADA', 'CALVIN KLEIN'].map((brand) => (
             <span key={brand} className="brand-name">

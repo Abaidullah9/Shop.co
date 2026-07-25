@@ -22,7 +22,7 @@ const getRoleById = async (_id: string) => {
 const updateRole = async (_id: string, updateData: Partial<CreateRoleDto>) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const updatedRole = await roleModel.findByIdAndUpdate(_id, updateData, { new: true });
+    const updatedRole = await roleModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
     if (!updatedRole) throw new AppError(MESSAGES.ROLE_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedRole;
@@ -40,7 +40,7 @@ const deleteRole = async (_id: string) => {
 const updateStatus = async (_id: string, roleStatus: boolean) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
-    const updatedRole = await roleModel.findByIdAndUpdate(_id, { roleStatus }, { new: true });
+    const updatedRole = await roleModel.findByIdAndUpdate(_id, { roleStatus }, { returnDocument: 'after' });
     if (!updatedRole) throw new AppError(MESSAGES.ROLE_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedRole;

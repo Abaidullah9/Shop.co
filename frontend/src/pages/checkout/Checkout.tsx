@@ -1,11 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useAddress } from '../../context/AddressContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
+import { Tag, X, Loader2, ShieldCheck } from 'lucide-react';
 import api from '../../services/api';
-import '../Cart.css'; // Reusing cart styles for layout
+import '../Cart.css';
+import './Checkout.css';
 
 const Checkout = () => {
   const { cart, loading: cartLoading } = useCart();
@@ -19,6 +21,11 @@ const Checkout = () => {
   const [couponCode, setCouponCode] = useState('');
   const [discountAmount, setDiscountAmount] = useState(0);
   const [couponError, setCouponError] = useState('');
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponApplied, setCouponApplied] = useState(false);
+  const [couponDetails, setCouponDetails] = useState<{ code: string; type: string; discount: number } | null>(null);
+  const [redirectingToStripe, setRedirectingToStripe] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     fetchAddresses();
@@ -32,26 +39,48 @@ const Checkout = () => {
     }
   }, [addresses, selectedAddressId]);
 
+  // Debounced auto-validate coupon
+  useEffect(() => {
+    if (!couponCode || couponCode.length < 3) {
+      if (couponApplied && !couponDetails) {
+        // Don't clear if a coupon was already applied
+      }
+      return;
+    }
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      if (!couponApplied) handleApplyCoupon();
+    }, 800);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [couponCode]);
+
   if (cartLoading || authLoading) {
-    return <div className="container" style={{ padding: '100px 0', textAlign: 'center' }}>Loading checkout...</div>;
+    return (
+      <div className="checkout-loading-container">
+        <Loader2 size={32} className="spinner" />
+        <p style={{ marginTop: 12, color: 'var(--color-gray-500)' }}>Loading checkout...</p>
+      </div>
+    );
   }
 
   if (!user) {
     return (
-      <div className="container" style={{ padding: '100px 0', textAlign: 'center' }}>
+      <div className="checkout-empty-state">
+        <div className="checkout-empty-icon"><ShieldCheck size={48} /></div>
         <h2>Please log in</h2>
         <p>You must be logged in to proceed to checkout.</p>
-        <Link to="/auth/login" className="btn btn-primary" style={{ marginTop: '20px' }}>Log In</Link>
+        <Link to="/auth/login" className="btn btn-primary">Log In</Link>
       </div>
     );
   }
 
   if (!cart || !cart.products || cart.products.length === 0) {
     return (
-      <div className="container" style={{ padding: '100px 0', textAlign: 'center' }}>
+      <div className="checkout-empty-state">
         <h2>Your cart is empty</h2>
         <p>Please add items to your cart before checking out.</p>
-        <Link to="/shop" className="btn btn-primary" style={{ marginTop: '20px' }}>Continue Shopping</Link>
+        <Link to="/shop" className="btn btn-primary">Continue Shopping</Link>
       </div>
     );
   }
@@ -63,16 +92,35 @@ const Checkout = () => {
   const deliveryFee = 0;
   const total = subtotal + deliveryFee - discountAmount;
 
-  const handleApplyCoupon = async () => {
-    if (!couponCode) return;
+  const handleApplyCoupon = async (silent = false) => {
+    if (!couponCode || couponCode.length < 2) return;
+    setCouponLoading(true);
     try {
       const res = await api.post('/coupons/validate', { couponCode, cartSubtotal: subtotal });
-      setDiscountAmount(res.data.data.totalDiscount || 0);
+      const data = res.data.data;
+      setDiscountAmount(data.totalDiscount || 0);
       setCouponError('');
+      setCouponApplied(true);
+      setCouponDetails({ code: couponCode, type: data.couponType || 'discount', discount: data.totalDiscount || 0 });
+      if (!silent) toast.success(`Coupon applied! You save $${(data.totalDiscount || 0).toFixed(2)}`);
     } catch (err: any) {
-      setDiscountAmount(0);
-      setCouponError(err.response?.data?.message || 'Invalid coupon');
+      if (!silent) {
+        setDiscountAmount(0);
+        setCouponError(err.response?.data?.message || 'Invalid coupon');
+        setCouponApplied(false);
+        setCouponDetails(null);
+      }
+    } finally {
+      setCouponLoading(false);
     }
+  };
+
+  const handleRemoveCoupon = () => {
+    setCouponCode('');
+    setDiscountAmount(0);
+    setCouponError('');
+    setCouponApplied(false);
+    setCouponDetails(null);
   };
 
   const handleCheckout = async () => {
@@ -100,13 +148,15 @@ const Checkout = () => {
           zipcode: selectedAddr.zipcode
         },
         paymentMethod: paymentMethod,
-        couponCode: couponCode || undefined
+        couponCode: couponApplied ? couponCode : undefined,
+        idempotencyKey: crypto.randomUUID()
       };
       
       const orderRes = await api.post('/orders', orderPayload);
       const orderId = orderRes.data.data._id;
       
       if (paymentMethod === 'Stripe') {
+        setRedirectingToStripe(true);
         const checkoutRes = await api.post('/payments/create-checkout-session', { orderId });
         if (checkoutRes.data.data.url) {
           window.location.href = checkoutRes.data.data.url;
@@ -127,46 +177,37 @@ const Checkout = () => {
       <div className="cart-layout">
         
         {/* Left column: Address and Payment */}
-        <div className="checkout-details" style={{ flex: 2 }}>
-          <div style={{ marginBottom: '40px' }}>
-            <h2 style={{ fontSize: '1.5rem', marginBottom: '20px' }}>1. Shipping Address</h2>
+        <div className="checkout-details">
+          <div className="checkout-section">
+            <h2 className="checkout-section-title">1. Shipping Address</h2>
             {addresses.length > 0 ? (
-              <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' }}>
+              <div className="checkout-address-grid">
                 {addresses.map((a: any) => (
                   <div 
                     key={a._id} 
                     onClick={() => setSelectedAddressId(a._id)}
-                    style={{
-                      border: selectedAddressId === a._id ? '2px solid var(--color-black)' : '1px solid var(--color-gray-300)',
-                      borderRadius: '16px', padding: '20px', cursor: 'pointer',
-                      backgroundColor: selectedAddressId === a._id ? '#fafafa' : '#fff'
-                    }}
+                    className={`checkout-address-card${selectedAddressId === a._id ? ' selected' : ''}`}
                   >
-                    <div style={{ fontWeight: 600, marginBottom: '8px' }}>{a.street}</div>
-                    <div style={{ color: 'var(--color-gray-500)', fontSize: '0.9rem' }}>{a.city}, {a.state} {a.zipcode}</div>
-                    <div style={{ color: 'var(--color-gray-500)', fontSize: '0.9rem' }}>{a.country}</div>
-                    <div style={{ color: 'var(--color-gray-500)', fontSize: '0.9rem', marginTop: '8px' }}>{a.phone}</div>
+                    <div className="checkout-address-street">{a.street}</div>
+                    <div className="checkout-address-detail">{a.city}, {a.state} {a.zipcode}</div>
+                    <div className="checkout-address-detail">{a.country}</div>
+                    <div className="checkout-address-detail" style={{ marginTop: '8px' }}>{a.phone}</div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div style={{ padding: '24px', backgroundColor: '#f9fafb', borderRadius: '16px', border: '1px dashed #d1d5db' }}>
-                <p style={{ marginBottom: '16px', color: '#4b5563' }}>You don't have any saved shipping addresses.</p>
+              <div className="checkout-no-address">
+                <p>You don't have any saved shipping addresses.</p>
                 <Link to="/profile/addresses" className="btn btn-outline">Add Address</Link>
               </div>
             )}
           </div>
 
-          <div>
-            <h2 style={{ fontSize: '1.5rem', marginBottom: '20px' }}>2. Payment Method</h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div className="checkout-section">
+            <h2 className="checkout-section-title">2. Payment Method</h2>
+            <div className="checkout-payment-options">
               <label 
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '12px',
-                  border: paymentMethod === 'Stripe' ? '2px solid var(--color-black)' : '1px solid var(--color-gray-300)',
-                  borderRadius: '16px', padding: '20px', cursor: 'pointer',
-                  backgroundColor: paymentMethod === 'Stripe' ? '#fafafa' : '#fff'
-                }}
+                className={`checkout-payment-option${paymentMethod === 'Stripe' ? ' selected' : ''}`}
               >
                 <input 
                   type="radio" 
@@ -174,18 +215,14 @@ const Checkout = () => {
                   value="Stripe" 
                   checked={paymentMethod === 'Stripe'} 
                   onChange={() => setPaymentMethod('Stripe')} 
-                  style={{ width: '20px', height: '20px' }}
                 />
-                <span style={{ fontWeight: 600, fontSize: '1.1rem' }}>Credit Card (Stripe)</span>
+                <span className="checkout-payment-label">
+                  Credit Card <span style={{ fontSize: '0.8rem', color: 'var(--color-gray-500)', fontWeight: 400 }}>(Stripe)</span>
+                </span>
               </label>
 
               <label 
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '12px',
-                  border: paymentMethod === 'COD' ? '2px solid var(--color-black)' : '1px solid var(--color-gray-300)',
-                  borderRadius: '16px', padding: '20px', cursor: 'pointer',
-                  backgroundColor: paymentMethod === 'COD' ? '#fafafa' : '#fff'
-                }}
+                className={`checkout-payment-option${paymentMethod === 'COD' ? ' selected' : ''}`}
               >
                 <input 
                   type="radio" 
@@ -193,78 +230,122 @@ const Checkout = () => {
                   value="COD" 
                   checked={paymentMethod === 'COD'} 
                   onChange={() => setPaymentMethod('COD')} 
-                  style={{ width: '20px', height: '20px' }}
                 />
-                <span style={{ fontWeight: 600, fontSize: '1.1rem' }}>Cash on Delivery (COD)</span>
+                <span className="checkout-payment-label">Cash on Delivery</span>
               </label>
             </div>
           </div>
         </div>
 
         {/* Right column: Order Summary */}
-        <div className="cart-summary" style={{ flex: 1, border: '1px solid var(--color-gray-100)', borderRadius: '20px', padding: '24px', height: 'fit-content' }}>
-          <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '24px' }}>Order Summary</h2>
+        <div className="checkout-summary">
+          <h2 className="checkout-summary-title">Order Summary</h2>
           
-          <div className="checkout-items" style={{ marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div className="checkout-items">
             {cart.products.map((item: any) => (
-              <div key={item.productVariantStockId} style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                <img src={item.productImage} alt={item.productName} style={{ width: '64px', height: '64px', objectFit: 'cover', borderRadius: '8px' }} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{item.productName}</div>
-                  <div style={{ color: 'var(--color-gray-500)', fontSize: '0.85rem' }}>{item.colorName} | {item.sizeName} | Qty: {item.quantityOrderedByUser}</div>
+              <div key={item.productVariantStockId} className="checkout-item">
+                <img src={item.productImage} alt={item.productName} className="checkout-item-image" />
+                <div className="checkout-item-info">
+                  <div className="checkout-item-name">{item.productName}</div>
+                  <div className="checkout-item-meta">{item.colorName} | {item.sizeName} | Qty: {item.quantityOrderedByUser}</div>
                 </div>
-                <div style={{ fontWeight: 700 }}>${(item.variantPrice * item.quantityOrderedByUser).toFixed(2)}</div>
+                <div className="checkout-item-price">${(item.variantPrice * item.quantityOrderedByUser).toFixed(2)}</div>
               </div>
             ))}
           </div>
 
-          <hr className="divider" style={{ margin: '24px 0' }} />
+          <hr className="divider" />
 
-          <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', color: 'var(--color-gray-500)', fontSize: '1.1rem' }}>
-            <span className="summary-label">Subtotal</span>
-            <span className="summary-value" style={{ color: 'var(--color-black)', fontWeight: 700 }}>${subtotal.toFixed(2)}</span>
+          <div className="summary-row">
+            <span>Subtotal</span>
+            <span style={{ fontWeight: 700, color: 'var(--color-black)' }}>${subtotal.toFixed(2)}</span>
           </div>
           {deliveryFee > 0 && (
-            <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', color: 'var(--color-gray-500)', fontSize: '1.1rem' }}>
-              <span className="summary-label">Delivery Fee</span>
-              <span className="summary-value" style={{ color: 'var(--color-black)', fontWeight: 700 }}>${deliveryFee.toFixed(2)}</span>
+            <div className="summary-row">
+              <span>Delivery Fee</span>
+              <span style={{ fontWeight: 700, color: 'var(--color-black)' }}>${deliveryFee.toFixed(2)}</span>
             </div>
           )}
           {discountAmount > 0 && (
-            <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', color: '#10b981', fontSize: '1.1rem' }}>
-              <span className="summary-label">Discount</span>
-              <span className="summary-value" style={{ fontWeight: 700 }}>-${discountAmount.toFixed(2)}</span>
+            <div className="summary-row discount">
+              <span>Discount ({couponCode})</span>
+              <span style={{ fontWeight: 700 }}>-${discountAmount.toFixed(2)}</span>
             </div>
           )}
-          <hr className="divider" style={{ margin: '24px 0' }} />
-          <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '24px' }}>
-            <span className="summary-label" style={{ color: 'var(--color-black)', fontSize: '1.25rem', fontWeight: 600 }}>Total</span>
-            <span className="summary-value" style={{ fontSize: '1.5rem', fontWeight: 700 }}>${Math.max(0, total).toFixed(2)}</span>
+          <hr className="divider" />
+          <div className="summary-row" style={{ marginBottom: '24px' }}>
+            <span style={{ fontSize: '1.25rem', fontWeight: 600 }}>Total</span>
+            <span style={{ fontSize: '1.5rem', fontWeight: 700 }}>${Math.max(0, total).toFixed(2)}</span>
           </div>
 
-          <div style={{ marginBottom: '24px' }}>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input 
-                type="text" 
-                className="input" 
-                placeholder="Promo code" 
-                value={couponCode} 
-                onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                style={{ flex: 1, backgroundColor: '#F0EEED', border: 'none', borderRadius: '62px', padding: '12px 16px' }}
-              />
-              <button className="btn btn-primary" style={{ borderRadius: '62px', padding: '12px 24px' }} onClick={handleApplyCoupon}>Apply</button>
-            </div>
-            {couponError && <p style={{ color: '#ef4444', fontSize: '0.875rem', marginTop: '8px', paddingLeft: '16px' }}>{couponError}</p>}
+          {/* Coupon Section */}
+          <div className="checkout-coupon-area">
+            {!couponApplied ? (
+              <div className="checkout-coupon-row">
+                <div className="checkout-coupon-input-wrapper">
+                  <Tag size={16} className="checkout-coupon-icon" />
+                  <input 
+                    type="text" 
+                    className="checkout-coupon-input" 
+                    placeholder="Promo code" 
+                    value={couponCode} 
+                    onChange={(e) => {
+                      setCouponCode(e.target.value.toUpperCase());
+                      if (couponApplied) {
+                        setCouponApplied(false);
+                        setDiscountAmount(0);
+                        setCouponDetails(null);
+                      }
+                    }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleApplyCoupon(); }}
+                  />
+                  {couponLoading && <Loader2 size={18} className="spinner" style={{ position: 'absolute', right: '90px', top: '50%', transform: 'translateY(-50%)' }} />}
+                </div>
+                <button 
+                  className="btn btn-primary checkout-coupon-apply" 
+                  onClick={() => handleApplyCoupon()}
+                  disabled={couponLoading || !couponCode}
+                >
+                  {couponLoading ? '...' : 'Apply'}
+                </button>
+              </div>
+            ) : (
+              <div className="checkout-coupon-applied">
+                <div className="checkout-coupon-applied-left">
+                  <Tag size={16} />
+                  <div>
+                    <strong>{couponDetails?.code}</strong>
+                    <span className="checkout-coupon-applied-badge">Applied</span>
+                  </div>
+                </div>
+                <button className="checkout-coupon-remove" onClick={handleRemoveCoupon} title="Remove coupon">
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            {couponError && <p className="checkout-coupon-error">{couponError}</p>}
           </div>
           
           <button
-            className="btn btn-primary"
-            style={{ width: '100%', padding: '16px', borderRadius: '62px', fontSize: '1.125rem' }}
+            className="btn btn-primary checkout-pay-btn"
             onClick={handleCheckout}
-            disabled={checkoutLoading || (!selectedAddressId && !!user)}
+            disabled={checkoutLoading || redirectingToStripe || (!selectedAddressId && !!user)}
           >
-            {checkoutLoading ? 'Processing...' : `Pay $${Math.max(0, total).toFixed(2)}`}
+            {redirectingToStripe ? (
+              <><Loader2 size={18} className="spinner" /> Redirecting to Stripe...</>
+            ) : checkoutLoading ? (
+              <><Loader2 size={18} className="spinner" /> Processing...</>
+            ) : (
+              `Pay $${Math.max(0, total).toFixed(2)}`
+            )}
           </button>
+
+          {paymentMethod === 'Stripe' && (
+            <p className="checkout-secure-note">
+              <ShieldCheck size={14} />
+              Secure payment via Stripe
+            </p>
+          )}
         </div>
       </div>
     </div>

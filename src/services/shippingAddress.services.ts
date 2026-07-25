@@ -36,7 +36,7 @@ const updateShippingAddress = async (_id: string, updateData: Partial<CreateShip
         await shippingAddressModel.updateMany({ userId: address.userId }, { isDefault: false });
     }
 
-    const updatedShippingAddress = await shippingAddressModel.findByIdAndUpdate(_id, updateData, { new: true });
+    const updatedShippingAddress = await shippingAddressModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
     return updatedShippingAddress;
 }
 
@@ -56,7 +56,7 @@ const setDefaultAddress = async (_id: string, userId: string) => {
     
     await shippingAddressModel.updateMany({ userId }, { isDefault: false });
     
-    const updatedAddress = await shippingAddressModel.findByIdAndUpdate(_id, { isDefault: true }, { new: true });
+    const updatedAddress = await shippingAddressModel.findByIdAndUpdate(_id, { isDefault: true }, { returnDocument: 'after' });
     if (!updatedAddress) throw new AppError(MESSAGES.SHIPPINGADDRESS_NOT_FOUND, StatusCode.NOT_FOUND);
     
     return updatedAddress;
