@@ -27,9 +27,11 @@ api.interceptors.response.use(
         await refreshTokenPromise;
         return api(originalRequest);
       } catch (refreshError) {
-        // Clear auth state and redirect
-        if (!window.location.pathname.startsWith('/auth') && window.location.pathname !== '/') {
-            window.location.href = '/auth';
+        // Only redirect to login for protected routes, not public storefront pages
+        const path = window.location.pathname;
+        const isProtectedRoute = path.startsWith('/profile') || path.startsWith('/admin') || path.startsWith('/checkout');
+        if (isProtectedRoute) {
+            window.location.href = '/auth/login';
         }
         return Promise.reject(refreshError);
       }

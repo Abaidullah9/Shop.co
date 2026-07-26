@@ -33,6 +33,7 @@ const BuyNowModal = ({ productId, isOpen, onClose, mode = 'both' }: BuyNowModalP
       setSelectedColor('');
       setSelectedSize('');
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, productId]);
 
   const fetchProduct = async () => {
@@ -44,7 +45,7 @@ const BuyNowModal = ({ productId, isOpen, onClose, mode = 'both' }: BuyNowModalP
       if (data.variants && data.variants.length > 0) {
         setSelectedColor(data.variants[0].colorId?._id || '');
       }
-    } catch (err: any) {
+    } catch {
       toast.error('Failed to load product details');
       onClose();
     } finally {
@@ -73,7 +74,7 @@ const BuyNowModal = ({ productId, isOpen, onClose, mode = 'both' }: BuyNowModalP
       await addToCart(variant._id, 1);
       toast.success('Added to cart successfully!');
       onClose();
-    } catch (err) {
+    } catch {
       toast.error('Failed to add to cart');
     } finally {
       setIsProcessing(false);

@@ -6,10 +6,13 @@ import productVariantModel from "../models/productVariant.model";
 import reviewModel from "../models/review.model";
 import categoryModel from "../models/category.model";
 import brandModel from "../models/brand.model";
+import colorModel from "../models/color.model";
+import sizeModel from "../models/size.model";
 import { CreateProductDto } from "../utils/dtos/dtos/product.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { ProductQuery } from "../utils/helper/helper.functions";
 import saleModel from "../models/sale.model";
+import { parse } from 'csv-parse/sync';
 
 const addProduct = async (productData: CreateProductDto) => {
     const category = await categoryModel.findById(productData.categoryId);
@@ -382,106 +385,287 @@ const updateStatus = async (_id: string, isActive: boolean) => {
     return updatedProduct;
 }
 
-import { parse } from 'csv-parse/sync';
+// ── Helper: Generate a unique SKU ──
+const generateSku = (productName: string, colorName: string, sizeName: string, index: number): string => {
+    const prefix = productName
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .substring(0, 6)
+        .toUpperCase();
+    const colorPart = colorName.substring(0, 3).toUpperCase();
+    const sizePart = sizeName.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const ts = Date.now().toString(36).toUpperCase();
+    return `${prefix}-${colorPart}-${sizePart}-${ts}-${index}`;
+};
 
-const bulkImport = async (csvBuffer: Buffer) => {
+// ═══════════════════════════════════════════════════════════════════
+//  Bulk Import — CSV Product Import
+// ═══════════════════════════════════════════════════════════════════
+//
+// Expected CSV columns:
+//   productName*     – Product name (required)
+//   category*        – Category name (case-insensitive match, auto-created if missing)
+//   brand*           – Brand name (case-insensitive match, auto-created if missing)
+//   price            – Variant price (default 0)
+//   stock            – Stock quantity (default 0)
+//   productDescription – Product description (default '')
+//   isActive         – 'true' or 'false' (default 'true')
+//   isNewArrival     – 'true' or 'false' (default 'false')
+//   style            – Comma-separated dress styles (e.g. "Casual, Formal")
+//   imageUrl         – Primary product image URL
+//   colorName        – Color name (resolved from Color collection, first color used)
+//   colorHex         – Hex code for color (used if colorName not found)
+//   sizeName         – Size name (resolved from Size collection)
+//
+// Returns: { total, succeeded, failed, errors[], products[] }
+// ═══════════════════════════════════════════════════════════════════
+const bulkImport = async (csvBuffer: Buffer): Promise<{
+    total: number;
+    succeeded: number;
+    failed: number;
+    errors: { row: number; productName: string; error: string }[];
+    products: any[];
+}> => {
     const records = parse(csvBuffer, {
         columns: true,
-        skip_empty_lines: true
+        skip_empty_lines: true,
+        trim: true,
+        relax_column_count: true,
     });
 
-    const products = [];
-    for (const record of records as any[]) {
-        try {
-            let categoryId = record.categoryId;
-            let brandId = record.brandId;
+    const rawRows = records as Record<string, string>[];
+    const total = rawRows.length;
+    const errors: { row: number; productName: string; error: string }[] = [];
+    const products: any[] = [];
+    let rowIndex = 0;
 
-            if (!categoryId && record.category) {
-                const category = await categoryModel.findOne({ categoryName: { $regex: new RegExp(`^${record.category}$`, 'i') } });
-                if (category) categoryId = category._id;
-            }
-            if (!brandId && record.brand) {
-                const brand = await brandModel.findOne({ brandName: { $regex: new RegExp(`^${record.brand}$`, 'i') } });
-                if (brand) brandId = brand._id;
-            }
+    // Pre-load all categories, brands, colors, sizes into maps for fast lookup
+    const [allCategories, allBrands, allColors, allSizes] = await Promise.all([
+        categoryModel.find({}).lean() as unknown as any[],
+        brandModel.find({}).lean() as unknown as any[],
+        colorModel.find({}).lean() as unknown as any[],
+        sizeModel.find({}).sort({ displayOrder: 1 }).lean() as unknown as any[],
+    ]);
 
-            if (!categoryId || !brandId) continue;
-
-            const newProduct = new productModel({
-                productName: record.productName,
-                productDescription: record.productDescription || '',
-                categoryId: categoryId,
-                brandId: brandId,
-                isActive: record.isActive !== 'false',
-                isNewArrival: record.isNewArrival === 'true',
-                style: record.style ? record.style.split(',').map((s: string) => s.trim()) : [],
-                productImages: record.imageUrl ? [{ url: record.imageUrl, isPrimary: true }] : []
-            });
-
-            await newProduct.save();
-
-            // Create a dummy variant so the product is visible and has a price
-            const dummyVariant = new productVariantModel({
-                productId: newProduct._id,
-                variantPrice: record.price ? Number(record.price) : 0,
-                stockQuantity: record.stock ? Number(record.stock) : 0,
-                isActive: true
-            });
-            await dummyVariant.save();
-
-            products.push(newProduct);
-        } catch (error) {
-            console.error('Error importing row:', record, error);
-            // continue importing others
-        }
+    const categoryMap = new Map<string, string>();
+    for (const c of allCategories) {
+        if (c.categoryName) categoryMap.set(c.categoryName.toLowerCase(), String(c._id));
     }
 
-    let results = products;
+    const brandMap = new Map<string, string>();
+    for (const b of allBrands) {
+        if (b.brandName) brandMap.set(b.brandName.toLowerCase(), String(b._id));
+    }
 
-    // Apply active sales logic
-    const activeSales = await saleModel.find({
-        isActive: true,
-        startDate: { $lte: new Date() },
-        endDate: { $gte: new Date() }
-    });
+    const colorMap = new Map<string, string>();
+    for (const c of allColors) {
+        if (c.productColorName) colorMap.set(c.productColorName.toLowerCase(), String(c._id));
+    }
 
-    if (activeSales.length > 0) {
-        results = results.map((product: any) => {
-            let bestDiscountAmt = 0;
-            let itemPrice = product.price;
+    const sizeMap = new Map<string, string>();
+    for (const s of allSizes) {
+        if (s.sizeName) sizeMap.set(s.sizeName.toLowerCase(), String(s._id));
+    }
 
-            for (const sale of activeSales) {
-                let applies = false;
-                if (sale.applyOn === ApplyOnType.PRODUCT && sale.productIds?.some((id: any) => id.toString() === product._id.toString())) applies = true;
-                if (sale.applyOn === ApplyOnType.CATEGORY && sale.categoryIds?.some((id: any) => id.toString() === product.categoryId.toString())) applies = true;
-                if (sale.applyOn === ApplyOnType.BRAND && sale.brandIds?.some((id: any) => id.toString() === product.brandId.toString())) applies = true;
-                if (sale.applyOn === ApplyOnType.EVERYTHING) applies = true;
+    for (const record of rawRows) {
+        rowIndex++;
+        try {
+            const productName = record.productName?.trim();
+            if (!productName) {
+                errors.push({ row: rowIndex, productName: '(empty)', error: 'productName is required' });
+                continue;
+            }
 
-                if (applies) {
-                    let discountAmt = 0;
-                    if (sale.discountType === DiscountType.FIXED) {
-                        discountAmt = sale.discountValue;
-                    } else if (sale.discountType === DiscountType.PERCENTAGE) {
-                        discountAmt = itemPrice * (sale.discountValue / 100);
-                    }
-                    if (discountAmt > bestDiscountAmt) bestDiscountAmt = discountAmt;
+            // ── Resolve category ──
+            const categoryName = record.category?.trim();
+            if (!categoryName) {
+                errors.push({ row: rowIndex, productName, error: 'category is required' });
+                continue;
+            }
+            let categoryId = categoryMap.get(categoryName.toLowerCase());
+            if (!categoryId) {
+                // Auto-create category
+                const created = await categoryModel.create({
+                    categoryName,
+                    categoryImage: record.categoryImage || 'https://placehold.co/200x80?text=' + encodeURIComponent(categoryName),
+                    categoryDescription: `Imported category: ${categoryName}`,
+                });
+                categoryId = created._id.toString();
+                categoryMap.set(categoryName.toLowerCase(), categoryId);
+            }
+
+            // ── Resolve brand ──
+            const brandName = record.brand?.trim();
+            if (!brandName) {
+                errors.push({ row: rowIndex, productName, error: 'brand is required' });
+                continue;
+            }
+            let brandId = brandMap.get(brandName.toLowerCase());
+            if (!brandId) {
+                // Auto-create brand
+                const created = await brandModel.create({
+                    brandName,
+                    brandImage: 'https://placehold.co/200x80?text=' + encodeURIComponent(brandName),
+                    brandDescription: `Imported brand: ${brandName}`,
+                });
+                brandId = created._id.toString();
+                brandMap.set(brandName.toLowerCase(), brandId);
+            }
+
+            // ── Parse optional fields ──
+            const price = record.price ? Number(record.price) : 0;
+            const stock = record.stock ? Number(record.stock) : 0;
+            const isActive = record.isActive !== 'false';
+            const isNewArrival = record.isNewArrival === 'true';
+            const styles = record.style
+                ? record.style.split(',').map((s: string) => s.trim()).filter(Boolean)
+                : [];
+            const imageUrl = record.imageUrl?.trim() || '';
+
+            // ── Resolve color ──
+            const colorNameRaw = record.colorName?.trim();
+            let colorId: string | null = null;
+            if (colorNameRaw) {
+                colorId = colorMap.get(colorNameRaw.toLowerCase()) || null;
+                if (!colorId && record.colorHex) {
+                    // Auto-create color
+                    const created = await colorModel.create({
+                        productColorName: colorNameRaw,
+                        hexCode: record.colorHex.trim(),
+                    });
+                    colorId = created._id.toString();
+                    colorMap.set(colorNameRaw.toLowerCase(), colorId);
                 }
             }
 
-            if (bestDiscountAmt > itemPrice) bestDiscountAmt = itemPrice;
-            
-            if (bestDiscountAmt > 0) {
-                product.originalPrice = itemPrice;
-                product.price = itemPrice - bestDiscountAmt;
-                product.discountPercentage = Math.round((bestDiscountAmt / itemPrice) * 100);
+            // ── Resolve size ──
+            const sizeNameRaw = record.sizeName?.trim();
+            let sizeId: string | null = null;
+            if (sizeNameRaw) {
+                sizeId = sizeMap.get(sizeNameRaw.toLowerCase()) || null;
+                if (!sizeId) {
+                    // Auto-create size
+                    const nextOrder = allSizes.length + 1;
+                    const created = await sizeModel.create({
+                        sizeName: sizeNameRaw,
+                        displayOrder: nextOrder,
+                    });
+                    sizeId = created._id.toString();
+                    sizeMap.set(sizeNameRaw.toLowerCase(), sizeId);
+                }
             }
 
-            return product;
-        });
+            // ── Build product images ──
+            const productImages: any[] = [];
+            if (imageUrl) {
+                const img: any = { url: imageUrl, isPrimary: true };
+                if (colorId) img.colorId = colorId;
+                productImages.push(img);
+            }
+
+            // ── Create product (slug is auto-generated by the pre-save hook) ──
+            const newProduct = await productModel.create({
+                productName,
+                productDescription: record.productDescription?.trim() || '',
+                categoryId,
+                brandId,
+                isActive,
+                isNewArrival,
+                style: styles as any,
+                productImages,
+            });
+
+            // ── Create variant(s) ──
+            if (colorId && sizeId) {
+                // Full variant with color + size
+                const sku = generateSku(productName, colorNameRaw || '', sizeNameRaw || '', rowIndex);
+                await productVariantModel.create({
+                    productId: newProduct._id,
+                    colorId,
+                    sizeId,
+                    sku,
+                    variantPrice: price,
+                    stockQuantity: stock,
+                    isActive: true,
+                });
+            } else if (colorId) {
+                // Variant with color only — create one per available size
+                for (const [sizeKey, szId] of sizeMap.entries()) {
+                    const sku = generateSku(productName, colorNameRaw || '', sizeKey, rowIndex);
+                    await productVariantModel.create({
+                        productId: newProduct._id,
+                        colorId,
+                        sizeId: szId,
+                        sku,
+                        variantPrice: price,
+                        stockQuantity: stock,
+                        isActive: true,
+                    });
+                }
+            } else if (sizeId) {
+                // Variant with size only — create one per available color
+                for (const [colorKey, clrId] of colorMap.entries()) {
+                    const sku = generateSku(productName, colorKey, sizeNameRaw || '', rowIndex);
+                    await productVariantModel.create({
+                        productId: newProduct._id,
+                        colorId: clrId,
+                        sizeId,
+                        sku,
+                        variantPrice: price,
+                        stockQuantity: stock,
+                        isActive: true,
+                    });
+                }
+            } else {
+                // No color/size — create a single default variant using first available color and size
+                const fallbackColorId = colorMap.values().next().value || null;
+                const fallbackSizeId = sizeMap.values().next().value || null;
+                if (fallbackColorId && fallbackSizeId) {
+                    const sku = generateSku(productName, 'DEFAULT', 'DEFAULT', rowIndex);
+                    await productVariantModel.create({
+                        productId: newProduct._id,
+                        colorId: fallbackColorId,
+                        sizeId: fallbackSizeId,
+                        sku,
+                        variantPrice: price,
+                        stockQuantity: stock,
+                        isActive: true,
+                    });
+                } else {
+                    // No colors or sizes exist at all — create a variant without (last resort)
+                    const sku = generateSku(productName, 'GEN', 'GEN', rowIndex);
+                    // Bypass Mongoose validation for this edge case
+                    const VariantModel = productVariantModel;
+                    const doc = new VariantModel({
+                        productId: newProduct._id,
+                        sku,
+                        variantPrice: price,
+                        stockQuantity: stock,
+                        isActive: true,
+                    });
+                    // Manually set required fields to empty ObjectIds to satisfy schema
+                    doc.$set('colorId', new mongoose.Types.ObjectId());
+                    doc.$set('sizeId', new mongoose.Types.ObjectId());
+                    await doc.save();
+                }
+            }
+
+            products.push(newProduct);
+        } catch (error: any) {
+            const errMsg = error?.message || error?.toString() || 'Unknown error';
+            const pName = record?.productName?.trim() || '(unknown)';
+            errors.push({ row: rowIndex, productName: pName, error: errMsg.substring(0, 500) });
+            console.error(`[BulkImport] Row ${rowIndex} failed: ${pName} — ${errMsg}`);
+        }
     }
 
-    return results;
-}
+    return {
+        total,
+        succeeded: products.length,
+        failed: errors.length,
+        errors,
+        products,
+    };
+};
 
 export default {
     addProduct,
@@ -495,4 +679,3 @@ export default {
     updateStatus,
     bulkImport
 }
-

@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
-import { Trash2, Edit, X, Save } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Trash2, Edit, X, Save, ShoppingBag, Copy, Shield, User } from 'lucide-react';
+import { useNavigate, Link } from 'react-router-dom';
 import api from '../../services/api';
 
 const AdminCustomers = () => {
@@ -117,10 +117,35 @@ const AdminCustomers = () => {
             </tr>
           </thead>
           <tbody>
-            {customers.map((c) => (
+            {customers.map((c) => {
+              const roleName = c.userRole?.roleName || 'Customer';
+              return (
               <tr key={c._id}>
-                <td>{c.userName}</td>
-                <td>{c.userEmail}</td>
+                <td>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: roleName === 'Admin' ? '#ede9fe' : '#dbeafe', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      {roleName === 'Admin' ? <Shield size={14} color="#7c3aed" /> : <User size={14} color="#2563eb" />}
+                    </div>
+                    <div>
+                      <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{c.userName}</span>
+                      <span style={{ fontSize: '0.75rem', color: roleName === 'Admin' ? '#7c3aed' : '#2563eb', marginLeft: '6px', padding: '1px 6px', borderRadius: '4px', background: roleName === 'Admin' ? '#ede9fe' : '#dbeafe' }}>
+                        {roleName}
+                      </span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span>{c.userEmail}</span>
+                    <button
+                      onClick={() => { navigator.clipboard.writeText(c.userEmail); toast.success('Email copied'); }}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: '#9ca3af' }}
+                      title="Copy email"
+                    >
+                      <Copy size={12} />
+                    </button>
+                  </div>
+                </td>
                 <td>{c.phoneNumber || 'N/A'}</td>
                 <td>
                   <button 
@@ -154,7 +179,10 @@ const AdminCustomers = () => {
                   </button>
                 </td>
                 <td>
-                  <button onClick={() => openEdit(c)} className="btn btn-outline" style={{ padding: '8px', marginRight: '8px' }}>
+                  <Link to={`/admin/orders?search=${c._id}`} className="btn btn-outline" style={{ padding: '8px', marginRight: '4px' }} title="View Orders">
+                    <ShoppingBag size={16} />
+                  </Link>
+                  <button onClick={() => openEdit(c)} className="btn btn-outline" style={{ padding: '8px', marginRight: '4px' }}>
                     <Edit size={16} />
                   </button>
                   <button onClick={() => handleDelete(c._id)} className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }}>
@@ -162,7 +190,7 @@ const AdminCustomers = () => {
                   </button>
                 </td>
               </tr>
-            ))}
+            )})}
             {customers.length === 0 && (
               <tr>
                 <td colSpan={5} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>

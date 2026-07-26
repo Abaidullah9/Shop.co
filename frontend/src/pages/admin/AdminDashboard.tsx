@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   TrendingUp, ShoppingBag, Users, Package, RefreshCw,
-  ChevronUp, ChevronDown, Clock, AlertCircle
+  ChevronUp, ChevronDown, Clock, AlertCircle, ExternalLink, Copy, Check
 } from 'lucide-react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -203,6 +203,23 @@ const AdminDashboard = () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, [autoRefresh, loadData]);
+
+  // ── Dashboard-level state for inline interactions ──
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const handleInlineStatusChange = async (orderId: string, newStatus: string) => {
+    setUpdatingId(orderId);
+    try {
+      await api.patch(`/orders/${orderId}/status`, { orderStatus: newStatus });
+      toast.success(`Order updated to ${newStatus}`);
+      loadData(false);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to update');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   // ── Revenue chart ──
   const chartTickFormatter = (val: string) => {
@@ -491,7 +508,9 @@ const AdminDashboard = () => {
               {recentOrders.map(order => (
                 <div key={order._id} className="flex justify-between items-center" style={{
                   padding: '10px 0',
-                  borderBottom: '1px solid #f3f4f6'
+                  borderBottom: '1px solid #f3f4f6',
+                  opacity: updatingId === order._id ? 0.6 : 1,
+                  transition: 'opacity 0.2s'
                 }}>
                   <div className="flex items-center gap-md" style={{ flex: 1, minWidth: 0 }}>
                     <div style={{
@@ -501,35 +520,62 @@ const AdminDashboard = () => {
                     }}>
                       <ShoppingBag size={16} color="#6b7280" />
                     </div>
-                    <div style={{ minWidth: 0 }}>
-                      {/* userId is populated by the analytics endpoint (object) even though Order type says string */}
+                    <div style={{ minWidth: 0, flex: 1 }}>
                       <p style={{ fontWeight: 600, fontSize: '0.875rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {(order as any).userId?.userName || 'Guest'}
                       </p>
                       <p style={{ fontSize: '0.75rem', color: '#9ca3af', display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <Clock size={11} />
                         {new Date(order.createdAt).toLocaleDateString()}
+                        <button
+                          onClick={() => {
+                            navigator.clipboard.writeText(order._id);
+                            setCopiedOrderId(order._id);
+                            setTimeout(() => setCopiedOrderId(null), 2000);
+                          }}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: '#9ca3af', marginLeft: '4px' }}
+                          title="Copy Order ID"
+                        >
+                          {copiedOrderId === order._id ? <Check size={11} /> : <Copy size={11} />}
+                        </button>
                       </p>
                     </div>
                   </div>
-                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <p style={{ fontWeight: 700, fontSize: '0.875rem' }}>${order.total.toFixed(2)}</p>
-                    <span className={`badge status-${order.orderStatus.toLowerCase()}`} style={{
-                      fontSize: '0.7rem', padding: '2px 10px', borderRadius: '9999px',
-                      background: order.orderStatus?.toLowerCase() === 'pending' ? '#fef3c7' :
-                                  order.orderStatus?.toLowerCase() === 'processing' ? '#dbeafe' :
-                                  order.orderStatus?.toLowerCase() === 'shipped' ? '#ede9fe' :
-                                  order.orderStatus?.toLowerCase() === 'delivered' ? '#d1fae5' :
-                                  order.orderStatus?.toLowerCase() === 'cancelled' ? '#fee2e2' : '#f3f4f6',
-                      color: order.orderStatus?.toLowerCase() === 'pending' ? '#d97706' :
-                             order.orderStatus?.toLowerCase() === 'processing' ? '#2563eb' :
-                             order.orderStatus?.toLowerCase() === 'shipped' ? '#7c3aed' :
-                             order.orderStatus?.toLowerCase() === 'delivered' ? '#059669' :
-                             order.orderStatus?.toLowerCase() === 'cancelled' ? '#dc2626' : '#6b7280',
-                      textTransform: 'capitalize'
-                    }}>
-                      {order.orderStatus}
-                    </span>
+                    <select
+                      value={order.orderStatus}
+                      onChange={(e) => handleInlineStatusChange(order._id, e.target.value)}
+                      disabled={updatingId === order._id}
+                      style={{
+                        fontSize: '0.7rem', padding: '2px 6px', borderRadius: '9999px',
+                        border: 'none', cursor: 'pointer', outline: 'none',
+                        background: order.orderStatus?.toLowerCase() === 'pending' ? '#fef3c7' :
+                                    order.orderStatus?.toLowerCase() === 'processing' ? '#dbeafe' :
+                                    order.orderStatus?.toLowerCase() === 'shipped' ? '#ede9fe' :
+                                    order.orderStatus?.toLowerCase() === 'delivered' ? '#d1fae5' :
+                                    order.orderStatus?.toLowerCase() === 'cancelled' ? '#fee2e2' : '#f3f4f6',
+                        color: order.orderStatus?.toLowerCase() === 'pending' ? '#d97706' :
+                               order.orderStatus?.toLowerCase() === 'processing' ? '#2563eb' :
+                               order.orderStatus?.toLowerCase() === 'shipped' ? '#7c3aed' :
+                               order.orderStatus?.toLowerCase() === 'delivered' ? '#059669' :
+                               order.orderStatus?.toLowerCase() === 'cancelled' ? '#dc2626' : '#6b7280',
+                        fontWeight: 600, minWidth: '90px', textAlign: 'center',
+                        WebkitAppearance: 'none', MozAppearance: 'none',
+                        backgroundImage: 'url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\'%3E%3Cpath d=\'M2 4l4 4 4-4\' fill=\'none\' stroke=\'%23666\' stroke-width=\'1.5\'/%3E%3C/svg%3E")',
+                        backgroundRepeat: 'no-repeat', backgroundPosition: 'right 6px center',
+                        paddingRight: '20px'
+                      }}
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="processing">Processing</option>
+                      <option value="shipped">Shipped</option>
+                      <option value="delivered">Delivered</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                    <Link to={`/admin/orders/${order._id}`} style={{ color: '#9ca3af' }} title="View Details">
+                      <ExternalLink size={14} />
+                    </Link>
                   </div>
                 </div>
               ))}

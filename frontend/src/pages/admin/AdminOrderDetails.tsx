@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Package, User, MapPin, CreditCard } from 'lucide-react';
+import { Package, User, MapPin, CreditCard, Copy, FileText } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 
@@ -59,7 +59,19 @@ const AdminOrderDetails = () => {
         <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
           ← Back
         </button>
-        <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Order #{order._id.substring(order._id.length - 8).toUpperCase()}</h1>
+        <h1 style={{ fontSize: '1.5rem', margin: 0 }}>
+          Order #{order._id.substring(order._id.length - 8).toUpperCase()}
+          <button
+            onClick={() => {
+              navigator.clipboard.writeText(order._id);
+              toast.success('Full Order ID copied');
+            }}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '8px', marginLeft: '8px', color: '#9ca3af', verticalAlign: 'middle' }}
+            title="Copy Full Order ID"
+          >
+            <Copy size={18} />
+          </button>
+        </h1>
         <select
           value={order.orderStatus}
           onChange={(e) => handleStatusChange(e.target.value)}
@@ -180,6 +192,33 @@ const AdminOrderDetails = () => {
                 {order.paymentStatus}
               </span>
             </div>
+            {order.coupon?.couponCode && (
+              <div className="flex justify-between items-center" style={{ marginTop: '8px' }}>
+                <span style={{ color: 'var(--color-gray-500)' }}>Coupon</span>
+                <span style={{ fontWeight: 500, fontSize: '0.85rem' }}>{order.coupon.couponCode} (-${order.coupon.couponDiscount?.toFixed(2)})</span>
+              </div>
+            )}
+          </div>
+
+          {/* Internal Note */}
+          <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
+            <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <FileText size={20} /> Internal Note
+            </h3>
+            <textarea
+              className="input"
+              placeholder="Add an internal note about this order..."
+              rows={3}
+              defaultValue={order.adminNote || ''}
+              style={{ fontSize: '0.85rem', resize: 'vertical' }}
+              onBlur={async (e) => {
+                try {
+                  await api.put(`/orders/${id}`, { adminNote: e.target.value });
+                } catch (err) {
+                  console.error('Failed to save note', err);
+                }
+              }}
+            />
           </div>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Ticket, Plus, Trash2 } from 'lucide-react';
+import { Ticket, Plus, Trash2, Copy, Check, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
@@ -59,14 +59,38 @@ const AdminCoupons = () => {
     }
   };
 
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [editingCoupon, setEditingCoupon] = useState<any>(null);
+  const [editDiscount, setEditDiscount] = useState('');
+
   const handleDeleteCoupon = async (id: string) => {
-    if (!window.confirm('Delete this coupon?')) return;
     try {
       await api.delete(`/coupons/${id}`);
+      setDeleteConfirmId(null);
       fetchCoupons();
     } catch (error) {
       console.error(error);
       toast.error('Failed to delete coupon');
+    }
+  };
+
+  const handleCopyCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(code);
+    setTimeout(() => setCopiedCode(null), 2000);
+    toast.success('Code copied!');
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingCoupon || !editDiscount) return;
+    try {
+      await api.put(`/coupons/${editingCoupon._id}`, { discount: Number(editDiscount) });
+      toast.success('Coupon updated');
+      setEditingCoupon(null);
+      fetchCoupons();
+    } catch {
+      toast.error('Failed to update coupon');
     }
   };
 
@@ -100,8 +124,23 @@ const AdminCoupons = () => {
               }}>
                 <div className="flex justify-between items-start">
                   <div>
-                    <h3 style={{ fontSize: '1.25rem', margin: 0, fontWeight: 800, color: '#111827', letterSpacing: '0.05em' }}>{coupon.couponCode}</h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <h3 style={{ fontSize: '1.25rem', margin: 0, fontWeight: 800, color: '#111827', letterSpacing: '0.05em' }}>{coupon.couponCode}</h3>
+                      <button
+                        onClick={() => handleCopyCode(coupon.couponCode)}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: '#9ca3af' }}
+                        title="Copy coupon code"
+                      >
+                        {copiedCode === coupon.couponCode ? <Check size={14} color="#10b981" /> : <Copy size={14} />}
+                      </button>
+                    </div>
                     <span style={{ fontSize: '0.85rem', color: 'var(--color-gray-500)', textTransform: 'capitalize' }}>{coupon.couponType} Discount</span>
+                    {coupon.expiryDate && new Date(coupon.expiryDate) <= new Date(Date.now() + 7 * 86400000) && new Date(coupon.expiryDate) > new Date() && (
+                      <span style={{ display: 'block', fontSize: '0.75rem', color: '#d97706', marginTop: '4px' }}>⏳ Expiring soon</span>
+                    )}
+                    {coupon.expiryDate && new Date(coupon.expiryDate) <= new Date() && (
+                      <span style={{ display: 'block', fontSize: '0.75rem', color: '#dc2626', marginTop: '4px' }}>⏰ Expired</span>
+                    )}
                   </div>
                   <div style={{ 
                     padding: '6px 12px', 
@@ -109,8 +148,12 @@ const AdminCoupons = () => {
                     background: coupon.isActive ? '#dcfce7' : '#fee2e2',
                     color: coupon.isActive ? '#16a34a' : '#ef4444',
                     fontWeight: 600,
-                    fontSize: '0.875rem'
-                  }}>
+                    fontSize: '0.875rem',
+                    cursor: 'pointer'
+                  }}
+                    onClick={() => { setEditingCoupon(coupon); setEditDiscount(String(coupon.discount)); }}
+                    title="Click to edit discount value"
+                  >
                     {coupon.couponType === 'percentage' ? `${coupon.discount}%` : `$${coupon.discount}`}
                   </div>
                 </div>
@@ -118,6 +161,7 @@ const AdminCoupons = () => {
                 <div className="flex justify-between items-center" style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
                   <div style={{ fontSize: '0.85rem', color: '#6b7280' }}>
                     <strong style={{ color: '#374151' }}>{coupon.usedCount}</strong> / {coupon.usageLimit} used
+                    <span style={{ marginLeft: '8px' }}>Min: ${coupon.minAmount}</span>
                   </div>
                   <div className="flex gap-sm">
                     <button 
@@ -137,7 +181,7 @@ const AdminCoupons = () => {
                     <button 
                       className="btn btn-outline btn-sm" 
                       style={{ padding: '6px 12px', color: '#ef4444', borderColor: '#fee2e2', background: '#fef2f2' }} 
-                      onClick={() => handleDeleteCoupon(coupon._id)}>
+                      onClick={() => setDeleteConfirmId(coupon._id)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -202,6 +246,61 @@ const AdminCoupons = () => {
           </form>
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteConfirmId && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div style={{
+            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '16px',
+            width: '100%', maxWidth: '380px', margin: '16px'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+              <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <AlertTriangle size={20} color="#dc2626" />
+              </div>
+              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Delete Coupon?</h3>
+            </div>
+            <p style={{ fontSize: '0.9rem', color: '#6b7280', marginBottom: '24px' }}>
+              This will permanently delete this coupon code. Customers will no longer be able to use it.
+            </p>
+            <div className="flex gap-sm">
+              <button className="btn btn-primary" style={{ flex: 1, background: '#dc2626' }} onClick={() => handleDeleteCoupon(deleteConfirmId)}>Delete</button>
+              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setDeleteConfirmId(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Discount Modal */}
+      {editingCoupon && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div style={{
+            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '16px',
+            width: '100%', maxWidth: '380px', margin: '16px'
+          }}>
+            <h3 style={{ marginBottom: '16px' }}>Edit Discount Value</h3>
+            <p style={{ fontSize: '0.9rem', color: '#6b7280', marginBottom: '12px' }}>
+              Updating discount for <strong>{editingCoupon.couponCode}</strong>
+            </p>
+            <div className="input-group" style={{ marginBottom: '24px' }}>
+              <label className="label">New {editingCoupon.couponType === 'percentage' ? 'Percentage' : 'Amount'}</label>
+              <input type="number" className="input" value={editDiscount} onChange={e => setEditDiscount(e.target.value)} />
+            </div>
+            <div className="flex gap-sm">
+              <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleSaveEdit}>Save</button>
+              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setEditingCoupon(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

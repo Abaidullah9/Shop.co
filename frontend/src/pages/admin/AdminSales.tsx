@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, AlertTriangle, CalendarX } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
@@ -92,14 +92,44 @@ const AdminSales = () => {
     }
   };
 
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [endConfirmId, setEndConfirmId] = useState<string | null>(null);
+
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this sale?')) return;
     try {
       await api.delete(`/sales/${id}`);
+      setDeleteConfirmId(null);
       fetchSales();
     } catch (err) {
       console.error(err);
       toast.error('Failed to delete sale');
+    }
+  };
+
+  const handleEndEarly = async (id: string) => {
+    try {
+      await api.patch(`/sales/${id}/status`, { status: false });
+      await api.put(`/sales/${id}`, { endDate: new Date().toISOString() });
+      toast.success('Sale ended early');
+      setEndConfirmId(null);
+      fetchSales();
+    } catch {
+      toast.error('Failed to end sale');
+    }
+  };
+
+  const handleEndAllExpired = async () => {
+    const expiredActive = sales.filter(s => new Date(s.endDate) <= new Date() && s.isActive);
+    if (expiredActive.length === 0) {
+      toast('No expired sales to end');
+      return;
+    }
+    try {
+      await Promise.all(expiredActive.map(s => api.patch(`/sales/${s._id}/status`, { status: false })));
+      toast.success(`Ended ${expiredActive.length} expired sale${expiredActive.length !== 1 ? 's' : ''}`);
+      fetchSales();
+    } catch {
+      toast.error('Failed to end expired sales');
     }
   };
 
@@ -116,6 +146,12 @@ const AdminSales = () => {
         </div>
       </div>
       {error && <div style={{ padding: '16px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '24px' }}>{error}</div>}
+
+      <div className="flex items-center gap-sm" style={{ marginBottom: '16px' }}>
+        <button className="btn btn-outline flex items-center gap-xs" style={{ padding: '8px 16px', fontSize: '0.85rem' }} onClick={handleEndAllExpired}>
+          <CalendarX size={16} /> End Expired
+        </button>
+      </div>
 
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         {/* Sales List */}
@@ -162,9 +198,16 @@ const AdminSales = () => {
                       </button>
                     </td>
                     <td>
-                      <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }} onClick={() => handleDelete(s._id)}>
-                        <Trash2 size={16} />
-                      </button>
+                      <div className="flex gap-sm">
+                        {!isExpired && s.isActive && (
+                          <button className="btn btn-outline" style={{ padding: '8px', color: '#d97706', borderColor: '#fde68a', fontSize: '0.75rem' }} onClick={() => setEndConfirmId(s._id)} title="End sale early">
+                            <CalendarX size={14} />
+                          </button>
+                        )}
+                        <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }} onClick={() => setDeleteConfirmId(s._id)}>
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -269,6 +312,55 @@ const AdminSales = () => {
           </form>
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteConfirmId && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div style={{
+            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '16px',
+            width: '100%', maxWidth: '380px', margin: '16px'
+          }}>
+            <h3 style={{ marginBottom: '12px' }}>Delete Sale?</h3>
+            <p style={{ fontSize: '0.9rem', color: '#6b7280', marginBottom: '24px' }}>This will permanently remove this promotion.</p>
+            <div className="flex gap-sm">
+              <button className="btn btn-primary" style={{ flex: 1, background: '#dc2626' }} onClick={() => handleDelete(deleteConfirmId)}>Delete</button>
+              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setDeleteConfirmId(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* End Early Confirmation Modal */}
+      {endConfirmId && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div style={{
+            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '16px',
+            width: '100%', maxWidth: '380px', margin: '16px'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+              <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <AlertTriangle size={20} color="#d97706" />
+              </div>
+              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>End Sale Early?</h3>
+            </div>
+            <p style={{ fontSize: '0.9rem', color: '#6b7280', marginBottom: '24px' }}>
+              This will deactivate this promotion immediately. Customers will no longer see the discount.
+            </p>
+            <div className="flex gap-sm">
+              <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => handleEndEarly(endConfirmId)}>End Sale</button>
+              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setEndConfirmId(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

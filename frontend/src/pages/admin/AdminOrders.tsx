@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Package } from 'lucide-react';
+import { Package, Copy, AlertTriangle } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 
@@ -27,7 +27,11 @@ const AdminOrders = () => {
   const fetchOrders = async () => {
     setLoading(true);
     try {
-      const res = await api.get(`/orders?page=${page}&limit=${limit}&status=${statusFilter}`);
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (statusFilter) params.append('status', statusFilter);
+      if (dateRange.from) params.append('from', dateRange.from);
+      if (dateRange.to) params.append('to', dateRange.to);
+      const res = await api.get(`/orders?${params}`);
       setOrders(res.data.data.orders);
       setTotalPages(res.data.data.totalPages);
     } catch (error) {
@@ -37,12 +41,20 @@ const AdminOrders = () => {
     }
   };
 
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [dateRange, setDateRange] = useState({ from: '', to: '' });
+
   const handleBulkUpdate = async () => {
     if (selectedOrders.length === 0 || !toStatus) return;
+    setBulkConfirmOpen(true);
+  };
+
+  const executeBulkUpdate = async () => {
+    setBulkConfirmOpen(false);
     setLoading(true);
     try {
       const res = await api.patch(`/orders/bulk-status`, { orderIds: selectedOrders, toStatus });
-      toast.success(res.data.message || `Successfully updated orders`);
+      toast.success(res.data.message || `Successfully updated ${res.data.modifiedCount || selectedOrders.length} orders`);
       setSelectedOrders([]);
       setToStatus('');
       fetchOrders();
@@ -71,6 +83,7 @@ const AdminOrders = () => {
 
   useEffect(() => {
     fetchOrders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, statusFilter]);
 
   const handleStatusChange = async (orderId: string, newStatus: string) => {
@@ -93,7 +106,7 @@ const AdminOrders = () => {
           <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Order Fulfillment Hub</h1>
         </div>
 
-        <div className="flex gap-sm items-center">
+        <div className="flex gap-sm items-center flex-wrap">
           <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--color-gray-600)', whiteSpace: 'nowrap' }}>Filter by:</span>
           <select 
             className="input" 
@@ -111,6 +124,22 @@ const AdminOrders = () => {
             <option value="delivered">Delivered</option>
             <option value="cancelled">Cancelled</option>
           </select>
+          <input
+            type="date"
+            className="input"
+            style={{ padding: '6px 8px', fontSize: '0.8rem', width: '140px' }}
+            value={dateRange.from}
+            onChange={(e) => setDateRange(prev => ({ ...prev, from: e.target.value }))}
+            title="From date"
+          />
+          <input
+            type="date"
+            className="input"
+            style={{ padding: '6px 8px', fontSize: '0.8rem', width: '140px' }}
+            value={dateRange.to}
+            onChange={(e) => setDateRange(prev => ({ ...prev, to: e.target.value }))}
+            title="To date"
+          />
         </div>
 
         {selectedOrders.length > 0 && (
@@ -209,9 +238,22 @@ const AdminOrders = () => {
                       ))}
                     </select>
                   </div>
-                  <Link to={`/admin/orders/${order._id}`} className="btn btn-outline" style={{ padding: '8px 24px', fontSize: '0.9rem' }}>
-                    View Details
-                  </Link>
+                  <div className="flex items-center gap-sm">
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(order._id);
+                        toast.success('Order ID copied');
+                      }}
+                      className="btn btn-outline"
+                      style={{ padding: '8px 12px', fontSize: '0.8rem' }}
+                      title="Copy Order ID"
+                    >
+                      <Copy size={14} />
+                    </button>
+                    <Link to={`/admin/orders/${order._id}`} className="btn btn-outline" style={{ padding: '8px 24px', fontSize: '0.9rem' }}>
+                      View Details
+                    </Link>
+                  </div>
                 </div>
               </div>
             ))}
@@ -243,6 +285,57 @@ const AdminOrders = () => {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Bulk Update Confirmation Modal */}
+      {bulkConfirmOpen && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          animation: 'fadeIn 0.15s ease-out'
+        }}>
+          <div style={{
+            backgroundColor: 'var(--color-white)', padding: '28px', borderRadius: '16px',
+            width: '100%', maxWidth: '420px', margin: '16px',
+            boxShadow: '0 20px 60px rgba(0,0,0,0.2)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+              <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <AlertTriangle size={22} color="#d97706" />
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Confirm Bulk Update</h3>
+                <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#6b7280' }}>This action cannot be undone</p>
+              </div>
+            </div>
+            <p style={{ fontSize: '0.9rem', color: '#374151', marginBottom: '24px' }}>
+              Are you sure you want to change <strong>{selectedOrders.length} order{selectedOrders.length !== 1 ? 's' : ''}</strong> 
+              to <strong>{toStatus.charAt(0).toUpperCase() + toStatus.slice(1)}</strong>?
+              {toStatus === 'cancelled' && (
+                <span style={{ display: 'block', marginTop: '8px', color: '#dc2626', fontSize: '0.85rem' }}>
+                  ⚠️ This will trigger stock restoration and refund processing.
+                </span>
+              )}
+            </p>
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <button
+                className="btn btn-primary"
+                style={{ flex: 1, padding: '12px' }}
+                onClick={executeBulkUpdate}
+              >
+                Yes, Update {selectedOrders.length} Orders
+              </button>
+              <button
+                className="btn btn-outline"
+                style={{ flex: 1, padding: '12px' }}
+                onClick={() => setBulkConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { isAuthenticated, isAdmin, attachUser } from "../middlewares/auth.middleware";
-import { upload } from "../middlewares/upload.middleware";
+import { upload, csvUpload } from "../middlewares/upload.middleware";
 import productController from "../controllers/product.controller";
 import { validateResource } from "../middlewares/validateResource";
 import { createProductSchema, updateProductSchema, updateStatusSchema } from "../../shared/src/schemas";
@@ -8,7 +8,7 @@ import { createProductSchema, updateProductSchema, updateStatusSchema } from "..
 const router = Router();
 
 router.post("/", isAuthenticated, isAdmin, upload.array("images", 5), validateResource(createProductSchema), productController.addProduct);
-router.post("/bulk", isAuthenticated, isAdmin, upload.single("file"), productController.bulkImport);
+router.post("/bulk", isAuthenticated, isAdmin, csvUpload.single("file"), productController.bulkImport);
 router.get("/", attachUser, productController.getAllProduct);
 router.get("/new-arrivals", productController.getNewArrivals);
 router.get("/top-selling", productController.getTopSelling);

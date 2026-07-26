@@ -102,8 +102,19 @@ const updateStatus = catchAsync(async (req: Request, res: Response) => {
 
 const bulkImport = catchAsync(async (req: Request, res: Response) => {
     if (!req.file) throw new AppError('No CSV file uploaded', StatusCode.BAD_REQUEST);
-    const importedProducts = await productServices.bulkImport(req.file.buffer);
-    res.status(StatusCode.OK).json({ success: true, message: `Imported ${importedProducts.length} products`, data: importedProducts });
+    const result = await productServices.bulkImport(req.file.buffer);
+    const message = `Imported ${result.succeeded} of ${result.total} products${result.failed > 0 ? ` (${result.failed} failed)` : ''}`;
+    res.status(result.failed > 0 && result.succeeded === 0 ? StatusCode.BAD_REQUEST : StatusCode.OK).json({
+        success: result.succeeded > 0,
+        message,
+        data: {
+            total: result.total,
+            succeeded: result.succeeded,
+            failed: result.failed,
+            errors: result.errors,
+            products: result.products,
+        }
+    });
 });
 
 export default {
