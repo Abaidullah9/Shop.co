@@ -10,6 +10,7 @@ import helmet from "helmet";
 import mongoSanitize from "express-mongo-sanitize";
 import rateLimit from "express-rate-limit";
 import morgan from "morgan";
+import { exec } from "child_process";
 
 const app = express();
 
@@ -76,6 +77,16 @@ app.get("/health", (req: Request, res: Response) => {
         status: "ok",
         uptime: process.uptime(),
         timestamp: new Date().toISOString()
+    });
+});
+
+app.get("/api/seed", (req: Request, res: Response) => {
+    exec("npx tsx seed-mens-clothing.ts", (error, stdout, stderr) => {
+        if (error) {
+            res.status(500).json({ success: false, error: error.message, stderr });
+            return;
+        }
+        res.status(200).json({ success: true, message: "Database seeded successfully!", stdout });
     });
 });
 
