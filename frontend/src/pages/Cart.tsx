@@ -51,7 +51,7 @@ const Cart = () => {
                   </button>
                 </div>
                 <div className="flex justify-between items-center" style={{ marginTop: 'auto' }}>
-                  <span className="cart-item-price" style={{ fontSize: '1.5rem', fontWeight: 700 }}>${item.variantPrice}</span>
+                  <span className="cart-item-price" style={{ fontSize: '1.5rem', fontWeight: 700 }}>${Number(item.variantPrice).toFixed(3)}</span>
                   <div className="cart-quantity-controls flex items-center justify-between" style={{ backgroundColor: '#F0EEED', borderRadius: '62px', padding: '8px 16px', width: '120px' }}>
                     <button onClick={() => updateQuantity(item.productVariantStockId, item.quantityOrderedByUser - 1)} disabled={item.quantityOrderedByUser <= 1} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}>
                       <Minus size={16} />
@@ -70,18 +70,18 @@ const Cart = () => {
           <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '24px' }}>Order Summary</h2>
           <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', color: 'var(--color-gray-500)', fontSize: '1.25rem' }}>
             <span className="summary-label">Subtotal</span>
-            <span className="summary-value" style={{ color: 'var(--color-black)', fontWeight: 700 }}>${subtotal.toFixed(2)}</span>
+            <span className="summary-value" style={{ color: 'var(--color-black)', fontWeight: 700 }}>${subtotal.toFixed(3)}</span>
           </div>
           {deliveryFee > 0 && (
             <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '24px', color: 'var(--color-gray-500)', fontSize: '1.25rem' }}>
               <span className="summary-label">Delivery Fee</span>
-              <span className="summary-value" style={{ color: 'var(--color-black)', fontWeight: 700 }}>${deliveryFee.toFixed(2)}</span>
+              <span className="summary-value" style={{ color: 'var(--color-black)', fontWeight: 700 }}>${deliveryFee.toFixed(3)}</span>
             </div>
           )}
           <hr className="divider" style={{ margin: '24px 0' }} />
           <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '24px' }}>
             <span className="summary-label" style={{ color: 'var(--color-black)', fontSize: '1.25rem' }}>Total</span>
-            <span className="summary-value" style={{ fontSize: '1.5rem', fontWeight: 700 }}>${Math.max(0, total).toFixed(2)}</span>
+            <span className="summary-value" style={{ fontSize: '1.5rem', fontWeight: 700 }}>${Math.max(0, total).toFixed(3)}</span>
           </div>
 
           <Link
