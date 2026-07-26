@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Star, StarHalf, Minus, Plus } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -13,6 +13,7 @@ const ProductDetails = () => {
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const navigate = useNavigate();
   
   // Selections
   const [selectedColor, setSelectedColor] = useState<string>('');
@@ -202,7 +203,10 @@ const ProductDetails = () => {
         <title>{product.productName} | E-Commerce Platform</title>
         <meta name="description" content={product.productDescription || 'View this amazing product.'} />
       </Helmet>
-      <div className="breadcrumb">
+      <div className="breadcrumb flex items-center gap-sm">
+        <button className="btn btn-outline hide-desktop" style={{ padding: '4px 8px', minHeight: 'auto', borderRadius: '8px', marginRight: '8px' }} onClick={() => navigate(-1)} aria-label="Go back">
+          ←
+        </button>
         <Link to="/">Home</Link> &gt; <Link to="/shop">Shop</Link> &gt; {product.categoryId?.categoryName || 'Category'} &gt; <b>{product.productName}</b>
       </div>
 

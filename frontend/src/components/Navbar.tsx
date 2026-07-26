@@ -72,6 +72,9 @@ const Navbar = () => {
             </Link>
 
             <ul className={`nav-links${isMobileMenuOpen ? ' mobile-active' : ''}`}>
+              <button className="hide-desktop" onClick={() => setIsMobileMenuOpen(false)} style={{ position: 'absolute', top: '24px', right: '24px', padding: '8px' }} aria-label="Close menu">
+                <X size={24} />
+              </button>
               <li><Link to="/shop" onClick={() => setIsMobileMenuOpen(false)}>Shop</Link></li>
               <li><Link to="/shop?sale=true" onClick={() => setIsMobileMenuOpen(false)}>On Sale</Link></li>
               <li><Link to="/shop?new=true" onClick={() => setIsMobileMenuOpen(false)}>New Arrivals</Link></li>

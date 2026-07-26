@@ -232,30 +232,34 @@ const Home = () => {
                 BROWSE BY DRESS STYLE
               </h2>
               <div className="style-grid">
-                <div
+                <Link
+                  to={`/shop?category=${STYLE_ITEMS[0].label}`}
                   className="style-card style-card-narrow"
-                  style={{ backgroundImage: `url(${STYLE_ITEMS[0].image})` }}
+                  style={{ backgroundImage: `url(${STYLE_ITEMS[0].image})`, display: 'block', textDecoration: 'none' }}
                 >
                   <h3>{STYLE_ITEMS[0].label}</h3>
-                </div>
-                <div
+                </Link>
+                <Link
+                  to={`/shop?category=${STYLE_ITEMS[1].label}`}
                   className="style-card style-card-wide"
-                  style={{ backgroundImage: `url(${STYLE_ITEMS[1].image})` }}
+                  style={{ backgroundImage: `url(${STYLE_ITEMS[1].image})`, display: 'block', textDecoration: 'none' }}
                 >
                   <h3>{STYLE_ITEMS[1].label}</h3>
-                </div>
-                <div
+                </Link>
+                <Link
+                  to={`/shop?category=${STYLE_ITEMS[2].label}`}
                   className="style-card style-card-wide"
-                  style={{ backgroundImage: `url(${STYLE_ITEMS[2].image})` }}
+                  style={{ backgroundImage: `url(${STYLE_ITEMS[2].image})`, display: 'block', textDecoration: 'none' }}
                 >
                   <h3>{STYLE_ITEMS[2].label}</h3>
-                </div>
-                <div
+                </Link>
+                <Link
+                  to={`/shop?category=${STYLE_ITEMS[3]?.label}`}
                   className="style-card style-card-narrow"
-                  style={{ backgroundImage: `url(${STYLE_ITEMS[3]?.image})` }}
+                  style={{ backgroundImage: `url(${STYLE_ITEMS[3]?.image})`, display: 'block', textDecoration: 'none' }}
                 >
                   <h3>{STYLE_ITEMS[3].label}</h3>
-                </div>
+                </Link>
               </div>
             </div>
           </section>

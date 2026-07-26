@@ -67,16 +67,8 @@ const Footer = () => {
         </div>
       </div>
       
-      <div className="footer-bottom container flex items-center justify-between">
+      <div className="footer-bottom container flex items-center justify-center" style={{ paddingTop: '20px' }}>
         <p>Shop.co © 2000-2023, All Rights Reserved</p>
-        <div className="payment-badges flex gap-sm">
-          {/* Placeholders for payment icons */}
-          <div className="badge-placeholder">VISA</div>
-          <div className="badge-placeholder">Mastercard</div>
-          <div className="badge-placeholder">PayPal</div>
-          <div className="badge-placeholder">Apple Pay</div>
-          <div className="badge-placeholder">G Pay</div>
-        </div>
       </div>
     </footer>
   );

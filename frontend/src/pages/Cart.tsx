@@ -1,11 +1,12 @@
 
 import { useCart } from '../context/CartContext';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Trash2, Minus, Plus } from 'lucide-react';
 import './Cart.css';
 
 const Cart = () => {
   const { cart, loading, updateQuantity, removeItem } = useCart();
+  const navigate = useNavigate();
 
   if (loading) return <div className="container" style={{ padding: '100px 0', textAlign: 'center' }}>Loading your cart...</div>;
   
@@ -29,7 +30,12 @@ const Cart = () => {
 
   return (
     <div className="container cart-page">
-      <h1 className="cart-title">Your cart</h1>
+      <div className="flex items-center gap-md" style={{ marginBottom: '24px' }}>
+        <button className="btn btn-outline hide-desktop" style={{ padding: '8px 12px', minHeight: 'auto', borderRadius: '8px' }} onClick={() => navigate(-1)} aria-label="Go back">
+          ←
+        </button>
+        <h1 className="cart-title" style={{ margin: 0 }}>Your cart</h1>
+      </div>
       <div className="cart-layout">
         <div className="cart-items-list">
           {cart.products.map((item: any) => (
