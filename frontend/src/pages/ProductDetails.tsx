@@ -7,6 +7,8 @@ import { useAuth } from '../context/AuthContext';
 import { toast } from 'react-hot-toast';
 import api from '../services/api';
 import './ProductDetails.css';
+import SizeChartModal from '../components/SizeChartModal';
+import BuyNowModal from '../components/BuyNowModal';
 
 const ProductDetails = () => {
   const { id } = useParams<{ id: string }>();
@@ -20,6 +22,7 @@ const ProductDetails = () => {
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState<string>('');
+  const [isBuyNowModalOpen, setIsBuyNowModalOpen] = useState(false);
   
   const { addToCart } = useCart();
   const { user } = useAuth();
@@ -30,6 +33,25 @@ const ProductDetails = () => {
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
   const [newReview, setNewReview] = useState({ rating: 5, reviewDetail: '' });
+  const [canReview, setCanReview] = useState(false);
+
+  useEffect(() => {
+    const checkCanReview = async () => {
+      if (!user || !id) return;
+      try {
+        const res = await api.get('/orders/my-orders');
+        const orders = res.data.data;
+        const hasDelivered = orders.some((order: any) => 
+          order.orderStatus === 'DELIVERED' && 
+          order.products.some((p: any) => p.productId?._id === id || p.productId === id)
+        );
+        setCanReview(hasDelivered);
+      } catch (error) {
+        console.error("Could not verify review eligibility", error);
+      }
+    };
+    checkCanReview();
+  }, [user, id]);
 
   const handleAddReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,14 +160,14 @@ const ProductDetails = () => {
 
   // Determine price display: if variant is selected, show its price. 
   // Otherwise, if multiple variants exist with different prices, show a range.
-  let priceDisplay = '---';
+  let priceDisplay: string | number = '---';
   if (currentVariant) {
-    priceDisplay = currentVariant.variantPrice.toString();
+    priceDisplay = currentVariant.variantPrice;
   } else if (product.variants?.length > 0) {
     const prices = product.variants.map((v: any) => v.variantPrice);
     const minPrice = Math.min(...prices);
     const maxPrice = Math.max(...prices);
-    priceDisplay = minPrice === maxPrice ? minPrice.toString() : `$${minPrice} - $${maxPrice}`;
+    priceDisplay = minPrice === maxPrice ? minPrice : `$${minPrice} - $${maxPrice}`;
   }
 
   const currentPrice = priceDisplay;
@@ -309,14 +331,22 @@ const ProductDetails = () => {
 
           <hr className="divider" style={{ margin: '24px 0' }} />
 
-          <div className="add-to-cart-container">
+          <div className="add-to-cart-container" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             <div className="quantity-selector">
               <button onClick={() => setQuantity(q => Math.max(1, q - 1))}><Minus size={20} /></button>
               <span>{quantity}</span>
               <button onClick={() => setQuantity(q => q + 1)} disabled={quantity >= stock}><Plus size={20} /></button>
             </div>
-            <button className="add-cart-btn" onClick={handleAddToCart} disabled={isButtonDisabled}>
+            <button className="add-cart-btn" style={{ flex: 1 }} onClick={handleAddToCart} disabled={isButtonDisabled}>
               {buttonText}
+            </button>
+            <button 
+              className="btn btn-primary" 
+              style={{ flex: 1, padding: '16px 32px', borderRadius: '62px', fontSize: '1rem', fontWeight: 500 }} 
+              onClick={() => setIsBuyNowModalOpen(true)} 
+              disabled={!currentVariant || stock <= 0}
+            >
+              Buy Now
             </button>
           </div>
         </div>
@@ -347,13 +377,25 @@ const ProductDetails = () => {
                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 12C7.10457 12 8 11.1046 8 10C8 8.89543 7.10457 8 6 8C4.89543 8 4 8.89543 4 10C4 11.1046 4.89543 12 6 12Z" fill="black"/><path d="M18 16C16.8954 16 16 16.8954 16 18C16 19.1046 16.8954 20 18 20C19.1046 20 20 19.1046 20 18C20 16.8954 19.1046 16 18 16Z" fill="black"/><path d="M12 21V18" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M12 16V3" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M6 8V3" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M6 21V12" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M18 21V20" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M18 16V3" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
              </button>
              <button className="btn btn-outline" style={{ borderRadius: '62px', padding: '12px 24px', fontWeight: 500 }}>Latest ∨</button>
-             <button className="btn btn-primary" style={{ borderRadius: '62px', padding: '12px 24px' }} onClick={() => setShowReviewForm(!showReviewForm)}>
-               {showReviewForm ? 'Cancel Review' : 'Write a Review'}
-             </button>
+             {user ? (
+               canReview ? (
+                 <button className="btn btn-primary" style={{ borderRadius: '62px', padding: '12px 24px' }} onClick={() => setShowReviewForm(!showReviewForm)}>
+                   {showReviewForm ? 'Cancel Review' : 'Write a Review'}
+                 </button>
+               ) : (
+                 <span style={{ fontSize: '0.9rem', color: 'var(--color-gray-500)', fontStyle: 'italic', display: 'flex', alignItems: 'center' }}>
+                   Only verified buyers can review
+                 </span>
+               )
+             ) : (
+               <button className="btn btn-primary" style={{ borderRadius: '62px', padding: '12px 24px' }} onClick={() => navigate('/auth/login')}>
+                 Login to Review
+               </button>
+             )}
           </div>
         </div>
 
-        {showReviewForm && (
+        {showReviewForm && canReview && (
           <form onSubmit={handleAddReview} className="review-form">
             <h4 style={{ marginBottom: '16px', fontSize: '1.25rem', fontWeight: 700 }}>Write Your Review</h4>
             <div className="input-group">
@@ -431,65 +473,18 @@ const ProductDetails = () => {
           </div>
         )}
       </div>
-      
-      {/* Size Guide Modal */}
-      {showSizeGuide && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div style={{ backgroundColor: 'var(--color-white)', borderRadius: '12px', padding: '24px', maxWidth: '600px', width: '100%', position: 'relative', maxHeight: '90vh', overflowY: 'auto' }}>
-            <button 
-              onClick={() => setShowSizeGuide(false)}
-              style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.5rem', lineHeight: 1 }}
-            >
-              &times;
-            </button>
-            <h2 style={{ marginBottom: '24px', fontSize: '1.5rem' }}>Size Guide</h2>
-            <p style={{ marginBottom: '16px', color: 'var(--color-gray-600)' }}>Use this standard sizing chart to find your perfect fit.</p>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                <thead>
-                  <tr style={{ backgroundColor: 'var(--color-gray-50)', borderBottom: '2px solid var(--color-gray-200)' }}>
-                    <th style={{ padding: '12px 16px' }}>Size</th>
-                    <th style={{ padding: '12px 16px' }}>Chest (in)</th>
-                    <th style={{ padding: '12px 16px' }}>Waist (in)</th>
-                    <th style={{ padding: '12px 16px' }}>Hips (in)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 600 }}>S (Small)</td>
-                    <td style={{ padding: '12px 16px' }}>34 - 36</td>
-                    <td style={{ padding: '12px 16px' }}>28 - 30</td>
-                    <td style={{ padding: '12px 16px' }}>35 - 37</td>
-                  </tr>
-                  <tr style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 600 }}>M (Medium)</td>
-                    <td style={{ padding: '12px 16px' }}>38 - 40</td>
-                    <td style={{ padding: '12px 16px' }}>32 - 34</td>
-                    <td style={{ padding: '12px 16px' }}>39 - 41</td>
-                  </tr>
-                  <tr style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 600 }}>L (Large)</td>
-                    <td style={{ padding: '12px 16px' }}>42 - 44</td>
-                    <td style={{ padding: '12px 16px' }}>36 - 38</td>
-                    <td style={{ padding: '12px 16px' }}>43 - 45</td>
-                  </tr>
-                  <tr style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
-                    <td style={{ padding: '12px 16px', fontWeight: 600 }}>XL (X-Large)</td>
-                    <td style={{ padding: '12px 16px' }}>46 - 48</td>
-                    <td style={{ padding: '12px 16px' }}>40 - 42</td>
-                    <td style={{ padding: '12px 16px' }}>47 - 49</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div style={{ marginTop: '24px', padding: '16px', backgroundColor: 'var(--color-gray-50)', borderRadius: '8px', fontSize: '0.875rem', color: 'var(--color-gray-600)' }}>
-              <strong>How to measure:</strong><br />
-              <strong>Chest:</strong> Measure under arms around the fullest part of the chest.<br />
-              <strong>Waist:</strong> Measure around the natural waistline, keeping the tape comfortably loose.<br />
-              <strong>Hips:</strong> Measure around the fullest part of the body, usually 8" below natural waist.
-            </div>
-          </div>
-        </div>
+
+      <SizeChartModal 
+        isOpen={showSizeGuide}
+        onClose={() => setShowSizeGuide(false)}
+      />
+
+      {isBuyNowModalOpen && currentVariant && (
+        <BuyNowModal 
+          productId={id!} 
+          isOpen={isBuyNowModalOpen} 
+          onClose={() => setIsBuyNowModalOpen(false)} 
+        />
       )}
     </div>
   );

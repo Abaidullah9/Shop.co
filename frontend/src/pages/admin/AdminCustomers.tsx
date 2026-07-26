@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { Trash2, Edit, X, Save } from 'lucide-react';
@@ -10,6 +10,7 @@ const AdminCustomers = () => {
   const navigate = useNavigate();
   const [customers, setCustomers] = useState<any[]>([]);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [searchFilter, setSearchFilter] = useState('');
@@ -18,20 +19,24 @@ const AdminCustomers = () => {
   const [saving, setSaving] = useState(false);
   const limit = 10;
 
-  const fetchCustomers = () => {
-    api.get(`/users?page=${page}&limit=${limit}&search=${searchFilter}`)
-      .then(res => {
-        setCustomers(res.data.data.users || []);
-        setTotalPages(res.data.data.totalPages || 1);
-      })
-      .catch(() => {
-        setError('Failed to load customers.');
-      });
-  };
+  const fetchCustomers = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await api.get(`/users?page=${page}&limit=${limit}&search=${searchFilter}`);
+      setCustomers(res.data.data.users || []);
+      setTotalPages(res.data.data.totalPages || 1);
+    } catch (error) {
+      console.error(error);
+      setError('Failed to load customers.');
+      toast.error('Failed to load customers');
+    } finally {
+      setLoading(false);
+    }
+  }, [page, searchFilter]);
 
   useEffect(() => {
     fetchCustomers();
-  }, [page, searchFilter, fetchCustomers]);
+  }, [fetchCustomers]);
 
   const handleDelete = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this customer?')) return;
@@ -94,7 +99,13 @@ const AdminCustomers = () => {
         </div>
       </div>
       {error && <div style={{ padding: '16px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '24px' }}>{error}</div>}
-      <div className="admin-table-wrapper">
+      
+      {loading ? (
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '60px 0' }}>
+          <div className="spinner" style={{ width: '40px', height: '40px', border: '3px solid #f3f3f3', borderTop: '3px solid var(--color-primary)', borderRadius: '50%', animation: 'spin 1s linear infinite' }}></div>
+        </div>
+      ) : (
+        <div className="admin-table-wrapper">
         <table className="admin-table">
           <thead>
             <tr>
@@ -182,6 +193,7 @@ const AdminCustomers = () => {
           </div>
         )}
       </div>
+      )}
 
       {editingCustomer && (
         <div style={{

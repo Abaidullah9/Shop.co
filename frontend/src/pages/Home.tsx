@@ -84,25 +84,23 @@ const Home = () => {
   useEffect(() => {
     const fetchHomeData = async () => {
       try {
-        const [arrivalsRes, topRes, productsRes] = await Promise.all([
+        const [arrivalsRes, topRes, statsRes] = await Promise.all([
           api.get('/products/new-arrivals'),
           api.get('/products/top-selling'),
-          api.get('/products?limit=100').catch(() => ({ data: { data: { products: [] } } })),
+          api.get('/analytics/public-stats').catch(() => ({ data: { data: { totalBrands: 5, totalProducts: 200, totalCustomers: 30000 } } })),
         ]);
 
         const arrivals = arrivalsRes.data.data || [];
         const top = topRes.data.data || [];
-        const allProducts = productsRes.data.data?.products || productsRes.data.data || [];
+        const publicStats = statsRes.data?.data || {};
 
         setNewArrivals(Array.isArray(arrivals) ? arrivals : []);
         setTopSelling(Array.isArray(top) ? top : []);
 
-        // Calculate real stats from backend
-        const uniqueBrands = new Set(allProducts.map((p: any) => p.brandId?._id || p.brandId));
         setStats({
-          brands: Math.max(200, uniqueBrands.size * 50),
-          products: Math.max(2000, allProducts.length * 10),
-          customers: 30000,
+          brands: publicStats.totalBrands || 200,
+          products: publicStats.totalProducts || 2000,
+          customers: publicStats.totalCustomers || 30000,
         });
       } catch (error) {
         console.error('Failed to fetch homepage data', error);
@@ -223,7 +221,7 @@ const Home = () => {
             </div>
             <div className="section-cta">
               <Link to="/shop?new=true" className="btn btn-outline view-all-btn">
-                View All
+                View All &rarr;
               </Link>
             </div>
           </section>
@@ -258,8 +256,8 @@ const Home = () => {
                   ))}
             </div>
             <div className="section-cta">
-              <Link to="/shop" className="btn btn-outline view-all-btn">
-                View All
+              <Link to="/shop?sort=top-selling" className="btn btn-outline view-all-btn">
+                View All &rarr;
               </Link>
             </div>
           </section>
@@ -272,28 +270,28 @@ const Home = () => {
               </h2>
               <div className="style-grid">
                 <Link
-                  to={`/shop?category=${STYLE_ITEMS[0].label}`}
+                  to={`/shop?style=${STYLE_ITEMS[0].label}`}
                   className="style-card style-card-narrow"
                   style={{ backgroundImage: `url(${STYLE_ITEMS[0].image})`, display: 'block', textDecoration: 'none' }}
                 >
                   <h3>{STYLE_ITEMS[0].label}</h3>
                 </Link>
                 <Link
-                  to={`/shop?category=${STYLE_ITEMS[1].label}`}
+                  to={`/shop?style=${STYLE_ITEMS[1].label}`}
                   className="style-card style-card-wide"
                   style={{ backgroundImage: `url(${STYLE_ITEMS[1].image})`, display: 'block', textDecoration: 'none' }}
                 >
                   <h3>{STYLE_ITEMS[1].label}</h3>
                 </Link>
                 <Link
-                  to={`/shop?category=${STYLE_ITEMS[2].label}`}
+                  to={`/shop?style=${STYLE_ITEMS[2].label}`}
                   className="style-card style-card-wide"
                   style={{ backgroundImage: `url(${STYLE_ITEMS[2].image})`, display: 'block', textDecoration: 'none' }}
                 >
                   <h3>{STYLE_ITEMS[2].label}</h3>
                 </Link>
                 <Link
-                  to={`/shop?category=${STYLE_ITEMS[3]?.label}`}
+                  to={`/shop?style=${STYLE_ITEMS[3]?.label}`}
                   className="style-card style-card-narrow"
                   style={{ backgroundImage: `url(${STYLE_ITEMS[3]?.image})`, display: 'block', textDecoration: 'none' }}
                 >

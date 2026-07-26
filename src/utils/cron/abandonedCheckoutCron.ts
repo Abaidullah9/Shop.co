@@ -2,7 +2,7 @@ import cron from "node-cron";
 import orderModel from "../../models/order.model";
 import { OrderStatus } from "../helper/constants/enum";
 import mongoose from "mongoose";
-import { handleStockTransition } from "../helper/service.helpers";
+import { handleStockTransition, executeTransaction } from "../helper/service.helpers";
 import userModel from "../../models/user.model";
 import { sendAbandonedCartReminder } from "../helper/email.services";
 
@@ -27,22 +27,28 @@ export const startAbandonedCheckoutCron = () => {
             }
 
             for (const order of staleOrders) {
-                // Atomic conditional update to claim this order for cancellation
-                // This makes it safe even if multiple cron instances are running
-                const updatedOrder = await orderModel.findOneAndUpdate(
-                    { _id: order._id, orderStatus: OrderStatus.PENDING },
-                    { orderStatus: OrderStatus.CANCELLED },
-                    { returnDocument: 'after' }
-                );
+                const session = await mongoose.startSession();
+                const updatedOrder = await executeTransaction(session, async () => {
+                    const orderToUpdate = await orderModel.findOneAndUpdate(
+                        { _id: order._id, orderStatus: OrderStatus.PENDING },
+                        { orderStatus: OrderStatus.CANCELLED },
+                        { returnDocument: 'after', session }
+                    );
+                    
+                    if (orderToUpdate) {
+                        await handleStockTransition(
+                            orderToUpdate, 
+                            OrderStatus.PENDING, 
+                            OrderStatus.CANCELLED, 
+                            session
+                        );
+                    }
+                    return orderToUpdate;
+                });
+                session.endSession();
 
                 if (updatedOrder) {
                     console.warn(`[CRON] ALERT: Order ${order._id} cancelled due to checkout abandonment.`);
-                    await handleStockTransition(
-                        updatedOrder, 
-                        OrderStatus.PENDING, 
-                        OrderStatus.CANCELLED, 
-                        null
-                    );
 
                     // Post-transaction: Send Abandoned Cart Email
                     if (updatedOrder.userId) {

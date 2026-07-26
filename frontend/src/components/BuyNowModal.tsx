@@ -11,9 +11,10 @@ interface BuyNowModalProps {
   productId: string | null;
   isOpen: boolean;
   onClose: () => void;
+  mode?: 'cart' | 'buy' | 'both';
 }
 
-const BuyNowModal = ({ productId, isOpen, onClose }: BuyNowModalProps) => {
+const BuyNowModal = ({ productId, isOpen, onClose, mode = 'both' }: BuyNowModalProps) => {
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [selectedColor, setSelectedColor] = useState('');
@@ -56,6 +57,29 @@ const BuyNowModal = ({ productId, isOpen, onClose }: BuyNowModalProps) => {
   const availableColors = product ? Array.from(new Set(product.variants?.map((v: any) => v.colorId?._id))).map(id => product.variants.find((v: any) => v.colorId?._id === id)?.colorId).filter(Boolean) : [];
   const availableSizes = product ? Array.from(new Set(product.variants?.map((v: any) => v.sizeId?._id))).map(id => product.variants.find((v: any) => v.sizeId?._id === id)?.sizeId).filter(Boolean) : [];
 
+  const handleAddToCart = async () => {
+    if (!selectedColor) return toast.error('Please select a color');
+    if (!selectedSize) return toast.error('Please select a size');
+
+    const variant = product?.variants?.find(
+      (v: any) => v.colorId?._id === selectedColor && v.sizeId?._id === selectedSize
+    );
+
+    if (!variant) return toast.error('Selected combination not available');
+    if (variant.stockQuantity < 1) return toast.error('Not enough stock available');
+
+    try {
+      setIsProcessing(true);
+      await addToCart(variant._id, 1);
+      toast.success('Added to cart successfully!');
+      onClose();
+    } catch (err) {
+      toast.error('Failed to add to cart');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const handleCheckout = async () => {
     if (!selectedColor) return toast.error('Please select a color');
     if (!selectedSize) return toast.error('Please select a size');
@@ -77,8 +101,8 @@ const BuyNowModal = ({ productId, isOpen, onClose }: BuyNowModalProps) => {
       
       if (user) {
         try {
-          const profileRes = await api.get('/users/profile');
-          const addresses = profileRes.data.data.addresses;
+          const addressRes = await api.get('/shipping-addresses');
+          const addresses = addressRes.data.data;
           const defaultAddr = addresses?.find((a: any) => a.isDefault) || (addresses?.length > 0 ? addresses[0] : null);
           if (defaultAddr) {
             hasDefaultAddress = true;
@@ -93,7 +117,7 @@ const BuyNowModal = ({ productId, isOpen, onClose }: BuyNowModalProps) => {
         const orderPayload = {
           shippingAddress: {
             userName: user.userName,
-            phone: shippingAddress.phone || user.userPhone || '',
+            phone: shippingAddress.phone || (user as any).phone || '',
             street: shippingAddress.street,
             city: shippingAddress.city,
             state: shippingAddress.state || '',
@@ -102,13 +126,13 @@ const BuyNowModal = ({ productId, isOpen, onClose }: BuyNowModalProps) => {
             email: user.userEmail
           },
           paymentMethod: 'Stripe',
-          idempotencyKey: crypto.randomUUID()
+          idempotencyKey: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substring(2)
         };
         
         const orderRes = await api.post('/orders', orderPayload);
         const orderId = orderRes.data.data._id;
         
-        const stripeRes = await api.post(`/payments/create-checkout-session/${orderId}`);
+        const stripeRes = await api.post(`/payments/create-checkout-session`, { orderId });
         if (stripeRes.data.success && stripeRes.data.data.url) {
           window.location.href = stripeRes.data.data.url;
         } else {
@@ -175,15 +199,30 @@ const BuyNowModal = ({ productId, isOpen, onClose }: BuyNowModalProps) => {
               </div>
             </div>
 
-            <button 
-              className="btn btn-primary modal-checkout-btn" 
-              onClick={handleCheckout}
-              disabled={isProcessing}
-            >
-              {isProcessing ? 'Processing...' : 'Proceed to Checkout'}
-            </button>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              {(mode === 'cart' || mode === 'both') && (
+                <button 
+                  className="btn btn-outline" 
+                  style={{ flex: 1, padding: '12px' }}
+                  onClick={handleAddToCart}
+                  disabled={isProcessing}
+                >
+                  Add to Cart
+                </button>
+              )}
+              {(mode === 'buy' || mode === 'both') && (
+                <button 
+                  className="btn btn-primary modal-checkout-btn" 
+                  style={{ flex: 1 }}
+                  onClick={handleCheckout}
+                  disabled={isProcessing}
+                >
+                  {isProcessing ? 'Processing...' : 'Proceed to Checkout'}
+                </button>
+              )}
+            </div>
             <p className="modal-help-text">
-              {user ? "If you have a default address, this will immediately proceed to payment via Stripe." : "You will be redirected to checkout."}
+              {mode === 'cart' ? 'Item will be added to your cart.' : (user ? "If you have a default address, this will immediately proceed to payment via Stripe." : "You will be redirected to checkout.")}
             </p>
           </div>
         )}

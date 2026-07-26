@@ -1,5 +1,5 @@
 import { Star, StarHalf } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import BuyNowModal from './BuyNowModal';
 import './ProductCard.css';
@@ -24,8 +24,9 @@ const ProductCard = ({
   originalPrice,
   discountPercentage
 }: ProductCardProps) => {
-  const navigate = useNavigate();
+
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'cart'|'buy'|'both'>('both');
 
   const primaryImg = productImages?.find(img => img.isPrimary)?.url || 
                      productImages?.[0]?.url || 
@@ -71,14 +72,14 @@ const ProductCard = ({
         <button 
           className="btn btn-outline" 
           style={{ flex: 1, padding: '8px 0', fontSize: '0.875rem' }}
-          onClick={(e) => { e.preventDefault(); navigate(`/shop/${_id}`); }}
+          onClick={(e) => { e.preventDefault(); setModalMode('cart'); setIsModalOpen(true); }}
         >
           Add to Cart
         </button>
         <button 
           className="btn btn-primary" 
           style={{ flex: 1, padding: '8px 0', fontSize: '0.875rem' }}
-          onClick={(e) => { e.preventDefault(); setIsModalOpen(true); }}
+          onClick={(e) => { e.preventDefault(); setModalMode('buy'); setIsModalOpen(true); }}
         >
           Buy Now
         </button>
@@ -89,6 +90,7 @@ const ProductCard = ({
           productId={_id} 
           isOpen={isModalOpen} 
           onClose={() => setIsModalOpen(false)} 
+          mode={modalMode}
         />
       )}
     </div>

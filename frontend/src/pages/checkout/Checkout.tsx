@@ -152,7 +152,7 @@ const Checkout = () => {
         shippingAddress: shippingAddressData,
         paymentMethod: paymentMethod,
         couponCode: couponApplied ? couponCode : undefined,
-        idempotencyKey: crypto.randomUUID()
+        idempotencyKey: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substring(2)
       };
       
       const orderRes = await api.post('/orders', orderPayload);

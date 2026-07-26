@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Ticket, Plus, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
@@ -84,27 +84,42 @@ const AdminCoupons = () => {
       {error && <div style={{ padding: '16px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '24px' }}>{error}</div>}
 
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        {/* Existing Coupons Table */}
-        <div className="admin-table-wrapper" style={{ flex: 2, minWidth: '300px' }}>
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Type</th>
-                <th>Value</th>
-                <th>Usage</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {coupons.map((coupon) => (
-                <tr key={coupon._id}>
-                  <td>{coupon.couponCode}</td>
-                  <td>{coupon.couponType}</td>
-                  <td>{coupon.couponType === 'percentage' ? `${coupon.discount}%` : `$${coupon.discount}`}</td>
-                  <td>{coupon.usedCount} / {coupon.usageLimit}</td>
-                  <td>
+        {/* Existing Coupons */}
+        <div style={{ flex: 2 }}>
+          <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+            {coupons.map((coupon) => (
+              <div key={coupon._id} style={{ 
+                background: '#fff', 
+                borderRadius: '16px', 
+                padding: '20px', 
+                border: '1px solid #e5e7eb',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px'
+              }}>
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h3 style={{ fontSize: '1.25rem', margin: 0, fontWeight: 800, color: '#111827', letterSpacing: '0.05em' }}>{coupon.couponCode}</h3>
+                    <span style={{ fontSize: '0.85rem', color: 'var(--color-gray-500)', textTransform: 'capitalize' }}>{coupon.couponType} Discount</span>
+                  </div>
+                  <div style={{ 
+                    padding: '6px 12px', 
+                    borderRadius: '8px', 
+                    background: coupon.isActive ? '#dcfce7' : '#fee2e2',
+                    color: coupon.isActive ? '#16a34a' : '#ef4444',
+                    fontWeight: 600,
+                    fontSize: '0.875rem'
+                  }}>
+                    {coupon.couponType === 'percentage' ? `${coupon.discount}%` : `$${coupon.discount}`}
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center" style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
+                  <div style={{ fontSize: '0.85rem', color: '#6b7280' }}>
+                    <strong style={{ color: '#374151' }}>{coupon.usedCount}</strong> / {coupon.usageLimit} used
+                  </div>
+                  <div className="flex gap-sm">
                     <button 
                       onClick={async () => {
                         try {
@@ -115,34 +130,28 @@ const AdminCoupons = () => {
                           toast.error('Failed to update status');
                         }
                       }}
-                      style={{ 
-                        padding: '4px 12px', 
-                        borderRadius: '40px', 
-                        fontSize: '0.875rem', 
-                        backgroundColor: coupon.isActive ? '#d1fae5' : '#fee2e2', 
-                        color: coupon.isActive ? '#10b981' : '#ef4444',
-                        border: 'none',
-                        cursor: 'pointer'
-                      }}>
-                      {coupon.isActive ? 'Active' : 'Inactive'}
+                      className="btn btn-outline btn-sm"
+                      style={{ padding: '6px 12px', fontSize: '0.85rem' }}>
+                      {coupon.isActive ? 'Disable' : 'Enable'}
                     </button>
-                  </td>
-                  <td>
-                    <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }} onClick={() => handleDeleteCoupon(coupon._id)}>
-                      <Trash2 size={16} />
+                    <button 
+                      className="btn btn-outline btn-sm" 
+                      style={{ padding: '6px 12px', color: '#ef4444', borderColor: '#fee2e2', background: '#fef2f2' }} 
+                      onClick={() => handleDeleteCoupon(coupon._id)}>
+                      <Trash2 size={14} />
                     </button>
-                  </td>
-                </tr>
-              ))}
-              {coupons.length === 0 && (
-                <tr>
-                  <td colSpan={6} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
-                    No coupons found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {coupons.length === 0 && (
+              <div style={{ padding: '40px 20px', textAlign: 'center', background: '#fff', borderRadius: '16px', border: '1px solid #e5e7eb', gridColumn: '1 / -1' }}>
+                <Ticket size={48} style={{ margin: '0 auto 16px', color: '#d1d5db' }} />
+                <h3 style={{ fontSize: '1.25rem', margin: '0 0 8px' }}>No coupons yet</h3>
+                <p style={{ color: '#6b7280', margin: 0 }}>Create your first discount code using the form.</p>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Add New Coupon Form */}

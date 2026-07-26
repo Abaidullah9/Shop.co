@@ -1,7 +1,17 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Package } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
+
+const ORDER_TRANSITIONS: Record<string, string[]> = {
+  'pending': ['processing', 'cancelled'],
+  'processing': ['shipped', 'cancelled'],
+  'shipped': ['delivered', 'returned'],
+  'delivered': ['returned'],
+  'cancelled': [],
+  'returned': []
+};
 
 const AdminOrders = () => {
   const [orders, setOrders] = useState<any[]>([]);
@@ -130,66 +140,89 @@ const AdminOrders = () => {
       {loading ? (
         <div>Loading orders...</div>
       ) : (
-        <div className="admin-table-wrapper">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>
-                  <input type="checkbox" checked={selectedOrders.length === orders.length && orders.length > 0} onChange={handleSelectAll} />
-                </th>
-                <th>Order ID</th>
-                <th>Date</th>
-                <th>Customer</th>
-                <th>Total</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((order) => (
-                <tr key={order._id}>
-                  <td>
-                    <input type="checkbox" checked={selectedOrders.includes(order._id)} onChange={(e) => handleSelectOne(e, order._id)} />
-                  </td>
-                  <td>{order._id.substring(order._id.length - 8).toUpperCase()}</td>
-                  <td>{new Date(order.createdAt).toLocaleDateString()}</td>
-                  <td>{order.userId?.userName || 'Guest'}</td>
-                  <td>${order.total?.toFixed(2)}</td>
-                  <td>
-                    <span className={`status-badge ${order.orderStatus.toLowerCase()}`}>
+        <div>
+          {/* Header controls for Select All */}
+          <div className="flex justify-between items-center" style={{ padding: '16px', background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb', marginBottom: '16px' }}>
+            <label className="flex items-center gap-sm cursor-pointer">
+              <input type="checkbox" checked={selectedOrders.length === orders.length && orders.length > 0} onChange={handleSelectAll} style={{ width: '18px', height: '18px' }} />
+              <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Select All</span>
+            </label>
+            <span style={{ fontSize: '0.875rem', color: '#6b7280' }}>{orders.length} orders on this page</span>
+          </div>
+
+          <div className="flex flex-col gap-md">
+            {orders.map((order) => (
+              <div key={order._id} style={{ 
+                background: '#fff', 
+                borderRadius: '16px', 
+                padding: '20px',
+                border: '1px solid #e5e7eb',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '16px'
+              }}>
+                <div className="flex justify-between items-start flex-wrap gap-md">
+                  <div className="flex gap-md items-start">
+                    <input 
+                      type="checkbox" 
+                      checked={selectedOrders.includes(order._id)} 
+                      onChange={(e) => handleSelectOne(e, order._id)} 
+                      style={{ width: '18px', height: '18px', marginTop: '4px' }}
+                    />
+                    <div>
+                      <h3 style={{ fontSize: '1.1rem', margin: '0 0 4px', fontWeight: 700, color: '#111827' }}>
+                        Order #{order._id.substring(order._id.length - 8).toUpperCase()}
+                      </h3>
+                      <div style={{ fontSize: '0.85rem', color: '#6b7280' }}>
+                        {new Date(order.createdAt).toLocaleDateString()} at {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </div>
+                      <div style={{ fontSize: '0.9rem', color: '#374151', marginTop: '8px', fontWeight: 500 }}>
+                        Customer: {order.userId?.userName || 'Guest'}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#111827', marginBottom: '8px' }}>
+                      ${order.total?.toFixed(2)}
+                    </div>
+                    <span className={`status-badge ${order.orderStatus.toLowerCase()}`} style={{ display: 'inline-block' }}>
                       {order.orderStatus}
                     </span>
-                  </td>
-                  <td>
-                    <div className="flex gap-sm">
-                      <select
-                        className="input"
-                        style={{ padding: '8px', fontSize: '0.875rem' }}
-                        value={order.orderStatus}
-                        onChange={(e) => handleStatusChange(order._id, e.target.value)}
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="processing">Processing</option>
-                        <option value="shipped">Shipped</option>
-                        <option value="delivered">Delivered</option>
-                        <option value="cancelled">Cancelled</option>
-                      </select>
-                      <Link to={`/admin/orders/${order._id}`} className="btn btn-outline" style={{ padding: '8px 12px', fontSize: '0.875rem' }}>
-                        View
-                      </Link>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {orders.length === 0 && (
-                <tr>
-                  <td colSpan={7} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
-                    No orders found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center flex-wrap gap-sm" style={{ borderTop: '1px solid #f3f4f6', paddingTop: '16px' }}>
+                  <div className="flex items-center gap-sm">
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#4b5563' }}>Update Status:</span>
+                    <select
+                      className="input"
+                      style={{ padding: '6px 12px', fontSize: '0.85rem', minWidth: '140px', height: 'auto', minHeight: '36px' }}
+                      value={order.orderStatus}
+                      onChange={(e) => handleStatusChange(order._id, e.target.value)}
+                    >
+                      <option value={order.orderStatus}>{order.orderStatus.charAt(0).toUpperCase() + order.orderStatus.slice(1)}</option>
+                      {ORDER_TRANSITIONS[order.orderStatus.toLowerCase()]?.map((status: string) => (
+                        <option key={status} value={status}>
+                          {status.charAt(0).toUpperCase() + status.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Link to={`/admin/orders/${order._id}`} className="btn btn-outline" style={{ padding: '8px 24px', fontSize: '0.9rem' }}>
+                    View Details
+                  </Link>
+                </div>
+              </div>
+            ))}
+            {orders.length === 0 && (
+              <div style={{ padding: '60px 20px', textAlign: 'center', background: '#fff', borderRadius: '16px', border: '1px solid #e5e7eb' }}>
+                <Package size={48} style={{ margin: '0 auto 16px', color: '#d1d5db' }} />
+                <h3 style={{ fontSize: '1.25rem', margin: '0 0 8px' }}>No orders found</h3>
+                <p style={{ color: '#6b7280', margin: 0 }}>There are no orders matching your current filters.</p>
+              </div>
+            )}
+          </div>
 
           {totalPages > 1 && (
             <div className="flex justify-between items-center" style={{ padding: '16px', borderTop: '1px solid var(--color-gray-100)' }}>

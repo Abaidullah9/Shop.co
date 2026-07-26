@@ -76,9 +76,9 @@ function App() {
                 <Route path="/shop/:id" element={<StorefrontLayout><ProductDetails /></StorefrontLayout>} />
                 <Route path="/cart" element={<StorefrontLayout><Cart /></StorefrontLayout>} />
             {/* Checkout Routes */}
-            <Route path="/checkout" element={<ProtectedRoute><StorefrontLayout><Checkout /></StorefrontLayout></ProtectedRoute>} />
-            <Route path="/checkout/success" element={<ProtectedRoute><StorefrontLayout><Success /></StorefrontLayout></ProtectedRoute>} />
-            <Route path="/checkout/cancel" element={<ProtectedRoute><StorefrontLayout><Cancel /></StorefrontLayout></ProtectedRoute>} />
+            <Route path="/checkout" element={<StorefrontLayout><Checkout /></StorefrontLayout>} />
+            <Route path="/checkout/success" element={<StorefrontLayout><Success /></StorefrontLayout>} />
+            <Route path="/checkout/cancel" element={<StorefrontLayout><Cancel /></StorefrontLayout>} />
             
             {/* Auth Routes */}
             <Route path="/auth" element={<Navigate to="/auth/login" replace />} />

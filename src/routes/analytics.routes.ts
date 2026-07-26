@@ -4,6 +4,9 @@ import analyticsController from "../controllers/analytics.controller";
 
 const router = Router();
 
+// Public endpoints
+router.get("/public-stats", analyticsController.getPublicStats);
+
 // Protect all analytics routes to Admin only
 router.use(isAuthenticated, isAdmin);
 

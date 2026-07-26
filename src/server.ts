@@ -90,8 +90,7 @@ app.get("/api/seed", (req: Request, res: Response) => {
     });
 });
 
-app.use("/api/v1", routes);
-app.use("/api", routes); // Keep for backwards compatibility for now
+app.use("/api", routes);
 
 app.use((req: Request, res: Response, next: NextFunction) => {
     res.status(StatusCode.NOT_FOUND).json({

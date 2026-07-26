@@ -78,7 +78,11 @@ const getAllProduct = async (queryString: ProductQuery = {}, isAdmin: boolean = 
 
     if (matchQuery.categoryId) {
         if (typeof matchQuery.categoryId === 'string') {
-            matchQuery.categoryId = new mongoose.Types.ObjectId(matchQuery.categoryId);
+            if (mongoose.Types.ObjectId.isValid(matchQuery.categoryId)) {
+                matchQuery.categoryId = new mongoose.Types.ObjectId(matchQuery.categoryId);
+            } else {
+                delete matchQuery.categoryId;
+            }
         }
     }
 
@@ -133,7 +137,9 @@ const getAllProduct = async (queryString: ProductQuery = {}, isAdmin: boolean = 
     if (queryString.sort) {
         sortObj = {};
         queryString.sort.split(',').forEach(field => {
-            if (field.startsWith('-')) {
+            if (field === 'top-selling') {
+                sortObj['totalSold'] = -1;
+            } else if (field.startsWith('-')) {
                 sortObj[field.substring(1)] = -1;
             } else {
                 sortObj[field] = 1;
@@ -297,7 +303,7 @@ const getRelatedProducts = async (categoryId: string, currentProductId: string) 
 
 const getNewArrivals = async () => {
     const pipeline: any[] = [
-        { $match: { isActive: true, isDeleted: false } },
+        { $match: { isActive: true, isDeleted: false, isNewArrival: true } },
         {
             $lookup: {
                 from: "productvariants",
@@ -413,6 +419,16 @@ const bulkImport = async (csvBuffer: Buffer) => {
             });
 
             await newProduct.save();
+
+            // Create a dummy variant so the product is visible and has a price
+            const dummyVariant = new productVariantModel({
+                productId: newProduct._id,
+                variantPrice: record.price ? Number(record.price) : 0,
+                stockQuantity: record.stock ? Number(record.stock) : 0,
+                isActive: true
+            });
+            await dummyVariant.save();
+
             products.push(newProduct);
         } catch (error) {
             console.error('Error importing row:', record, error);

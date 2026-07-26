@@ -44,46 +44,61 @@ const Shop = () => {
   const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchFilters = async () => {
+      try {
+        const [catRes, colRes, sizeRes] = await Promise.all([
+          api.get('/categories'),
+          api.get('/colors'),
+          api.get('/sizes')
+        ]);
+        setCategories(catRes.data.data);
+        setColors(colRes.data.data);
+        setSizes(sizeRes.data.data);
+      } catch (err) {
+        console.error("Failed to fetch filters", err);
+      }
+    };
+    fetchFilters();
+  }, []);
+
+  useEffect(() => {
+    const fetchProducts = async () => {
       setLoading(true);
       setError('');
       try {
         const queryStr = new URLSearchParams(searchParams);
         if (!queryStr.has('limit')) queryStr.set('limit', '12');
         if (!queryStr.has('page')) queryStr.set('page', '1');
+        
+        // Remove category from query, use style since Home uses it.
+        // Wait, Home sets style=Casual. But the Shop page sidebar filters by categoryId.
+        // So let's keep the categoryId mapping if category is passed from anywhere.
         if (queryStr.has('category')) {
           queryStr.set('categoryId', queryStr.get('category')!);
           queryStr.delete('category');
         }
+        
         if (queryStr.get('new') === 'true') {
           queryStr.set('sort', '-createdAt');
           queryStr.delete('new');
         }
         if (queryStr.get('sale') === 'true') {
-          // If the backend doesn't support sale filtering, just sort by popularity as a fallback
           queryStr.set('sort', '-totalSold');
           queryStr.delete('sale');
         }
 
-        const [catRes, prodRes, colRes, sizeRes] = await Promise.all([
-          api.get('/categories'),
-          api.get(`/products?${queryStr.toString()}`),
-          api.get('/colors'),
-          api.get('/sizes')
-        ]);
-        setCategories(catRes.data.data);
+        const prodRes = await api.get(`/products?${queryStr.toString()}`);
         setProducts(prodRes.data.data.products || []);
         setTotalPages(prodRes.data.data.totalPages || 1);
         setTotalItems(prodRes.data.data.totalItems || 0);
-        setColors(colRes.data.data);
-        setSizes(sizeRes.data.data);
       } catch (err: any) { 
         console.error(err);
         setError(err.response?.data?.message || 'Failed to load products');
+      } finally { 
+        setLoading(false); 
       }
-      finally { setLoading(false); }
     };
-    fetchData();
+    fetchProducts();
   }, [searchParams]);
 
   // Scroll to grid when page changes

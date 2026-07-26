@@ -28,10 +28,14 @@ const getTopProducts = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getRecentOrders = catchAsync(async (req: Request, res: Response) => {
-    const rawLimit = parseInt(req.query.limit as string) || 10;
-    const limit = Math.min(Math.max(rawLimit, 1), 50); // Min 1, Max 50
-    const orders = await analyticsService.getRecentOrders(limit);
-    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ANALYTICS_FETCHED_SUCCESSFULLY, data: orders });
+    const limit = parseInt(req.query.limit as string) || 10;
+    const recentOrders = await analyticsService.getRecentOrders(limit);
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ANALYTICS_FETCHED_SUCCESSFULLY, data: recentOrders });
+});
+
+const getPublicStats = catchAsync(async (req: Request, res: Response) => {
+    const stats = await analyticsService.getPublicStats();
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ANALYTICS_FETCHED_SUCCESSFULLY, data: stats });
 });
 
 export default {
@@ -39,5 +43,6 @@ export default {
     getSalesChart,
     getOrderDistribution,
     getTopProducts,
-    getRecentOrders
+    getRecentOrders,
+    getPublicStats
 };

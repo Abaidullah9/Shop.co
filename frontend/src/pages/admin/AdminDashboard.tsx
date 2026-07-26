@@ -211,27 +211,33 @@ const AdminDashboard = () => {
     return val.slice(5);                                          // "2025-06-15" → "06-15"
   };
 
+  const [isExporting, setIsExporting] = useState(false);
+
   const handleDownloadPdf = async () => {
     const input = document.getElementById('dashboard-content');
     if (!input) return;
     
-    // Add a loading toast
     const loadingToastId = toast.loading('Generating PDF...');
+    setIsExporting(true);
     
-    try {
-      const canvas = await html2canvas(input, { scale: 2 });
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-      
-      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-      pdf.save('dashboard-report.pdf');
-      toast.success('PDF downloaded successfully!', { id: loadingToastId });
-    } catch (err) {
-      console.error('Failed to generate PDF', err);
-      toast.error('Failed to generate PDF', { id: loadingToastId });
-    }
+    setTimeout(async () => {
+      try {
+        const canvas = await html2canvas(input, { scale: 2 });
+        const imgData = canvas.toDataURL('image/png');
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+        
+        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+        pdf.save('dashboard-report.pdf');
+        toast.success('PDF downloaded successfully!', { id: loadingToastId });
+      } catch (err) {
+        console.error('Failed to generate PDF', err);
+        toast.error('Failed to generate PDF', { id: loadingToastId });
+      } finally {
+        setIsExporting(false);
+      }
+    }, 100);
   };
 
   return (
@@ -360,6 +366,10 @@ const AdminDashboard = () => {
             <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9ca3af' }}>
               No revenue data yet
             </div>
+          ) : isExporting ? (
+            <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9ca3af' }}>
+              Chart hidden for PDF export
+            </div>
           ) : (
             <div style={{ height: 300 }}>
               <ResponsiveContainer width="100%" height="100%">
@@ -405,7 +415,13 @@ const AdminDashboard = () => {
           animationDelay: '0.1s', animationFillMode: 'both'
         }}>
           <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '16px' }}>Order Status</h3>
-          <OrderDistributionChart data={orderDistribution} loading={loading} />
+          {isExporting ? (
+            <div style={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9ca3af' }}>
+              Chart hidden for PDF export
+            </div>
+          ) : (
+            <OrderDistributionChart data={orderDistribution} loading={loading} />
+          )}
         </div>
       </div>
 

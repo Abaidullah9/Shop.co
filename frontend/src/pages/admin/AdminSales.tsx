@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Percent } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
@@ -192,7 +192,7 @@ const AdminSales = () => {
               <div className="input-group" style={{ flex: 1 }}>
                 <label className="label">Discount Type</label>
                 <select className="input" value={newSale.discountType} onChange={e => setNewSale({...newSale, discountType: e.target.value})}>
-                  <option value="percentage"><Percent size={14} /> Percentage</option>
+                  <option value="percentage">Percentage (%)</option>
                   <option value="fixed">Fixed ($)</option>
                 </select>
               </div>

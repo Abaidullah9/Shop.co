@@ -1,9 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Trash2, Plus, Edit, UploadCloud } from 'lucide-react';
+import { Plus, Edit, Trash2, UploadCloud, Package } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
-import Papa from 'papaparse';
+
 
 const AdminProducts = () => {
   const [products, setProducts] = useState<any[]>([]);
@@ -15,7 +15,7 @@ const AdminProducts = () => {
   const limit = 10;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get(`/products?page=${page}&limit=${limit}&search=${searchFilter}`);
@@ -29,7 +29,7 @@ const AdminProducts = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, searchFilter]);
 
   useEffect(() => {
     fetchProducts();
@@ -46,31 +46,25 @@ const AdminProducts = () => {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      complete: async (results) => {
-        try {
-          toast.loading('Uploading products...', { id: 'csv-upload' });
-          const res = await api.post('/products/bulk', { products: results.data });
-          toast.success(res.data.message || 'Upload complete', { id: 'csv-upload' });
-          fetchProducts();
-        } catch (error: any) {
-          console.error(error);
-          toast.error(error.response?.data?.message || 'Failed to upload CSV', { id: 'csv-upload' });
-        } finally {
-          if (fileInputRef.current) fileInputRef.current.value = '';
-        }
-      },
-      error: (error) => {
-        console.error(error);
-        toast.error('Failed to parse CSV');
-      }
-    });
+    try {
+      toast.loading('Uploading products...', { id: 'csv-upload' });
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await api.post('/products/bulk', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      toast.success(res.data.message || 'Upload complete', { id: 'csv-upload' });
+      fetchProducts();
+    } catch (error: any) {
+      console.error(error);
+      toast.error(error.response?.data?.message || 'Failed to upload CSV', { id: 'csv-upload' });
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   return (
@@ -109,31 +103,29 @@ const AdminProducts = () => {
       {loading ? (
         <div>Loading products...</div>
       ) : (
-        <div className="admin-table-wrapper">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Status</th>
-                <th>Total Stock</th>
-                <th>Total Sold</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.map((product) => (
-                <tr key={product._id}>
-                  <td>
-                    <div className="flex items-center gap-sm">
-                      <img
-                        src={product.productImages?.[0]?.url || 'https://placehold.co/40x40'}
-                        alt="Thumbnail"
-                        style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover' }}
-                      />
-                      <span style={{ fontWeight: 500 }}>{product.productName}</span>
-                    </div>
-                  </td>
-                  <td>
+        <div>
+          <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+            {products.map((product) => (
+              <div key={product._id} style={{ 
+                background: '#fff', 
+                borderRadius: '16px', 
+                border: '1px solid #e5e7eb',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden'
+              }}>
+                <div style={{ height: '160px', background: 'var(--color-gray-100)', position: 'relative' }}>
+                  {product.productImages?.[0]?.url ? (
+                    <img
+                      src={product.productImages[0].url}
+                      alt={product.productName}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center" style={{ width: '100%', height: '100%', color: '#9ca3af' }}>No Image</div>
+                  )}
+                  <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
                     <button
                       onClick={async () => {
                         try {
@@ -145,44 +137,54 @@ const AdminProducts = () => {
                         }
                       }}
                       style={{
-                        padding: '4px 12px',
-                        borderRadius: '40px',
-                        fontSize: '0.875rem',
-                        backgroundColor: product.isActive ? '#d1fae5' : '#fee2e2',
-                        color: product.isActive ? '#10b981' : '#ef4444',
+                        padding: '4px 10px',
+                        borderRadius: '8px',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        backgroundColor: product.isActive ? '#dcfce7' : '#fee2e2',
+                        color: product.isActive ? '#16a34a' : '#ef4444',
                         border: 'none',
-                        cursor: 'pointer'
+                        cursor: 'pointer',
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
                       }}>
                       {product.isActive ? 'Active' : 'Inactive'}
                     </button>
-                  </td>
-                  <td>{product.totalStock || 0}</td>
-                  <td>{product.totalSold || 0}</td>
-                  <td>
-                    <Link to={`/admin/products/${product._id}/edit`} className="btn btn-outline" style={{ padding: '8px', marginRight: '8px' }}>
-                      <Edit size={16} />
+                  </div>
+                </div>
+                
+                <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', flex: 1 }}>
+                  <h3 style={{ fontSize: '1.1rem', margin: '0 0 8px', fontWeight: 700, color: '#111827', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{product.productName}</h3>
+                  
+                  <div className="flex justify-between" style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: '16px', flex: 1 }}>
+                    <span>Stock: <strong>{product.totalStock || 0}</strong></span>
+                    <span>Sold: <strong>{product.totalSold || 0}</strong></span>
+                  </div>
+                  
+                  <div className="flex gap-sm items-center" style={{ borderTop: '1px solid #f3f4f6', paddingTop: '16px' }}>
+                    <Link to={`/admin/products/${product._id}/edit`} className="btn btn-outline" style={{ flex: 1, padding: '8px', fontSize: '0.85rem' }}>
+                      <Edit size={16} /> Edit
                     </Link>
-                    <Link to={`/admin/products/${product._id}/variants`} className="btn btn-outline" style={{ padding: '8px', marginRight: '8px' }}>
+                    <Link to={`/admin/products/${product._id}/variants`} className="btn btn-outline" style={{ flex: 1, padding: '8px', fontSize: '0.85rem' }}>
                       Variants
                     </Link>
-                    <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }} onClick={() => handleDelete(product._id)}>
+                    <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#fee2e2', background: '#fef2f2' }} onClick={() => handleDelete(product._id)}>
                       <Trash2 size={16} />
                     </button>
-                  </td>
-                </tr>
-              ))}
-              {products.length === 0 && (
-                <tr>
-                  <td colSpan={4} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
-                    No products found. Add one to get started!
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {products.length === 0 && (
+              <div style={{ padding: '60px 20px', textAlign: 'center', background: '#fff', borderRadius: '16px', border: '1px solid #e5e7eb', gridColumn: '1 / -1' }}>
+                <Package size={48} style={{ margin: '0 auto 16px', color: '#d1d5db' }} />
+                <h3 style={{ fontSize: '1.25rem', margin: '0 0 8px' }}>No products found</h3>
+                <p style={{ color: '#6b7280', margin: 0 }}>Add a new product to start selling.</p>
+              </div>
+            )}
+          </div>
 
           {totalPages > 1 && (
-            <div className="flex justify-between items-center" style={{ padding: '16px', borderTop: '1px solid var(--color-gray-100)' }}>
+            <div className="flex justify-between items-center" style={{ padding: '16px', marginTop: '24px', background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
               <button
                 className="btn btn-outline"
                 disabled={page === 1}

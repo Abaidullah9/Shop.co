@@ -4,6 +4,15 @@ import { Package, User, MapPin, CreditCard } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 
+const ORDER_TRANSITIONS: Record<string, string[]> = {
+  'pending': ['processing', 'cancelled'],
+  'processing': ['shipped', 'cancelled'],
+  'shipped': ['delivered', 'returned'],
+  'delivered': ['returned'],
+  'cancelled': [],
+  'returned': []
+};
+
 const AdminOrderDetails = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -68,11 +77,12 @@ const AdminOrderDetails = () => {
             outline: 'none'
           }}
         >
-          <option value="pending">Pending</option>
-          <option value="processing">Processing</option>
-          <option value="shipped">Shipped</option>
-          <option value="delivered">Delivered</option>
-          <option value="cancelled">Cancelled</option>
+          <option value={order.orderStatus}>{order.orderStatus.charAt(0).toUpperCase() + order.orderStatus.slice(1)}</option>
+          {ORDER_TRANSITIONS[order.orderStatus.toLowerCase()]?.map((status: string) => (
+            <option key={status} value={status}>
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </option>
+          ))}
         </select>
       </div>
 

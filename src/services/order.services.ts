@@ -219,12 +219,12 @@ const addOrder = async (userId: string | undefined, uuid: string | undefined, or
                 );
 
                 if (!updatedCoupon) {
-                    throw new AppError(MESSAGES.COUPON_NOT_FOUND, StatusCode.NOT_FOUND);
+                    throw new AppError("Coupon already used or limit reached.", StatusCode.BAD_REQUEST);
                 }
             }
 
-            // 8. Wipe Cart (for COD only, Stripe wipes on webhook success)
-            if (orderData.paymentMethod === 'COD') {
+            // 8. Wipe Cart immediately ONLY for COD. Stripe will wipe upon successful webhook validation.
+            if (orderData.paymentMethod?.toUpperCase() === 'COD') {
                 await cartModel.findByIdAndDelete(cart._id, { session });
             }
 
@@ -397,16 +397,19 @@ const bulkUpdateStatus = async (orderIds: string[], toStatus: string) => {
     
     let modifiedCount = 0;
     
-    // Process each one individually since we need to run stock transitions
-    for (const order of matchingOrders) {
-        try {
-            await updateOrder(order._id.toString(), { orderStatus: toStatus as OrderStatus });
-            modifiedCount++;
-        } catch (error) {
-            console.error(`Failed to bulk update order ${order._id}:`, error);
-            // Continue processing others
-        }
-    }
+    // Process all concurrently
+    const results = await Promise.all(
+        matchingOrders.map(async (order) => {
+            try {
+                await updateOrder(order._id.toString(), { orderStatus: toStatus as OrderStatus });
+                return true;
+            } catch (error) {
+                console.error(`Failed to bulk update order ${order._id}:`, error);
+                return false;
+            }
+        })
+    );
+    modifiedCount = results.filter(Boolean).length;
     
     return { modifiedCount, totalMatched: matchingOrders.length };
 }

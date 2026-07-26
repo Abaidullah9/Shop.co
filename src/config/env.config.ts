@@ -3,7 +3,7 @@ import "dotenv/config";
 
 const envSchema = z.object({
     PORT: z.string().default("5000"),
-    MONGO_URI: z.string().startsWith("mongodb", "MONGO_URI must be a valid connection string"),
+    MONGO_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\//, "Must be a valid MongoDB URI"),
     JWT_SECRET: z.string().min(1, "JWT_SECRET is required"),
     JWT_REFRESH_SECRET: z.string().min(1, "JWT_REFRESH_SECRET is required"),
     STRIPE_SECRET_KEY: z.string().min(1, "STRIPE_SECRET_KEY is required"),

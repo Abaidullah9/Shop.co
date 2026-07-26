@@ -1,4 +1,5 @@
 import userModel from "../models/user.model";
+import shippingAddressModel from "../models/shippingAddress.model";
 import { CreateUserDto } from "../utils/dtos/dtos/user.dto";
 import roleModel from "../models/role.model";
 import bcrypt from "bcryptjs";
@@ -181,12 +182,12 @@ const getAllUser = async (query: { page?: string; limit?: string; search?: strin
         
     // Fetch default shipping address for each user
     const usersWithPhone = await Promise.all(result.map(async (user: any) => {
-        const defaultAddress = await mongoose.model('ShippingAddress').findOne({ userId: user._id, isDefault: true });
+        const defaultAddress = await shippingAddressModel.findOne({ userId: user._id, isDefault: true });
         if (defaultAddress) {
             user.phoneNumber = defaultAddress.phone;
         } else {
             // Fallback to any shipping address if no default
-            const anyAddress = await mongoose.model('ShippingAddress').findOne({ userId: user._id });
+            const anyAddress = await shippingAddressModel.findOne({ userId: user._id });
             if (anyAddress) {
                 user.phoneNumber = anyAddress.phone;
             } else {

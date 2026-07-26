@@ -64,8 +64,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       await api.post('/users/logout');
       setUser(null);
+      // Force navigation to clear any cached states
+      window.location.href = '/auth/login';
     } catch (error) {
       console.error('Logout failed', error);
+      // Still wipe user and redirect even if api fails
+      setUser(null);
+      window.location.href = '/auth/login';
     }
   };
 
