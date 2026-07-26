@@ -81,7 +81,7 @@ const AdminProductVariants = () => {
           <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
             ← Back
           </button>
-          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Variants for {productName}</h1>
+          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Variants for {product?.productName}</h1>
         </div>
       </div>
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
