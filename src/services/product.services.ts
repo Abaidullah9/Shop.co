@@ -186,7 +186,27 @@ const getProductById = async (_id: string, isAdmin: boolean = false) => {
 }
 
 const getRelatedProducts = async (categoryId: string, currentProductId: string) => {
-    const relatedProducts = await productModel.find({ categoryId, _id: { $ne: currentProductId }, isActive: true }).limit(4);
+    const pipeline: any[] = [
+        { $match: { categoryId: new mongoose.Types.ObjectId(categoryId), _id: { $ne: new mongoose.Types.ObjectId(currentProductId) }, isActive: true, isDeleted: false } },
+        {
+            $lookup: {
+                from: "productvariants",
+                localField: "_id",
+                foreignField: "productId",
+                as: "variants"
+            }
+        },
+        {
+            $addFields: {
+                totalStock: { $sum: "$variants.stockQuantity" },
+                price: { $ifNull: [{ $min: "$variants.variantPrice" }, null] }
+            }
+        },
+        { $match: { totalStock: { $gt: 0 } } },
+        { $project: { variants: 0 } },
+        { $limit: 4 }
+    ];
+    const relatedProducts = await productModel.aggregate(pipeline);
     return relatedProducts;
 }
 
@@ -217,7 +237,28 @@ const getNewArrivals = async () => {
 }
 
 const getTopSelling = async () => {
-    const topSellingProducts = await productModel.find({ isActive: true }).sort({ totalSold: -1 }).limit(10);
+    const pipeline: any[] = [
+        { $match: { isActive: true, isDeleted: false } },
+        {
+            $lookup: {
+                from: "productvariants",
+                localField: "_id",
+                foreignField: "productId",
+                as: "variants"
+            }
+        },
+        {
+            $addFields: {
+                totalStock: { $sum: "$variants.stockQuantity" },
+                price: { $ifNull: [{ $min: "$variants.variantPrice" }, null] }
+            }
+        },
+        { $match: { totalStock: { $gt: 0 } } },
+        { $project: { variants: 0 } },
+        { $sort: { totalSold: -1 } },
+        { $limit: 10 }
+    ];
+    const topSellingProducts = await productModel.aggregate(pipeline);
     return topSellingProducts;
 }
 
