@@ -1,5 +1,7 @@
 import { Star, StarHalf } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import BuyNowModal from './BuyNowModal';
 import './ProductCard.css';
 
 interface ProductCardProps {
@@ -23,6 +25,7 @@ const ProductCard = ({
   discountPercentage
 }: ProductCardProps) => {
   const navigate = useNavigate();
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   const primaryImg = productImages?.find(img => img.isPrimary)?.url || 
                      productImages?.[0]?.url || 
@@ -46,6 +49,7 @@ const ProductCard = ({
     <div className="product-card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <Link to={`/shop/${_id}`} style={{ textDecoration: 'none', color: 'inherit', flex: 1 }}>
         <div className="product-image-wrapper">
+          {discountPercentage !== undefined && discountPercentage > 0 && <span className="discount-badge badge">-{discountPercentage}%</span>}
           <img src={primaryImg} alt={productName} className="product-image" />
         </div>
         <div className="product-info">
@@ -58,8 +62,7 @@ const ProductCard = ({
           </div>
           <div className="product-pricing flex items-center gap-sm">
             <span className="price">{price !== undefined ? `$${price.toFixed(2)}` : '---'}</span>
-            {originalPrice && <span className="original-price">${originalPrice}</span>}
-            {discountPercentage && <span className="discount-badge badge">-{discountPercentage}%</span>}
+            {originalPrice && <span className="original-price">${originalPrice.toFixed(2)}</span>}
           </div>
         </div>
       </Link>
@@ -75,11 +78,19 @@ const ProductCard = ({
         <button 
           className="btn btn-primary" 
           style={{ flex: 1, padding: '8px 0', fontSize: '0.875rem' }}
-          onClick={(e) => { e.preventDefault(); navigate(`/shop/${_id}`); }}
+          onClick={(e) => { e.preventDefault(); setIsModalOpen(true); }}
         >
           Buy Now
         </button>
       </div>
+      
+      {isModalOpen && (
+        <BuyNowModal 
+          productId={_id} 
+          isOpen={isModalOpen} 
+          onClose={() => setIsModalOpen(false)} 
+        />
+      )}
     </div>
   );
 };

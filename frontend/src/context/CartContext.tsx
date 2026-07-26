@@ -7,6 +7,7 @@ interface CartContextType {
   addToCart: (variantId: string, quantity: number) => Promise<void>;
   updateQuantity: (variantId: string, quantity: number) => Promise<void>;
   removeItem: (variantId: string) => Promise<void>;
+  clearCart: () => Promise<void>;
   fetchCart: () => Promise<void>;
 }
 
@@ -47,8 +48,15 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     await fetchCart();
   };
 
+  const clearCart = async () => {
+    if (cart?._id) {
+      await api.delete(`/carts/${cart._id}`);
+      await fetchCart();
+    }
+  };
+
   return (
-    <CartContext.Provider value={{ cart, loading, addToCart, updateQuantity, removeItem, fetchCart }}>
+    <CartContext.Provider value={{ cart, loading, addToCart, updateQuantity, removeItem, clearCart, fetchCart }}>
       {children}
     </CartContext.Provider>
   );

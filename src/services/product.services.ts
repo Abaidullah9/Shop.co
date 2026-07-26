@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { StatusCode } from "../utils/helper/constants/enum";
+import { StatusCode, ApplyOnType, DiscountType } from "../utils/helper/constants/enum";
 import { AppError } from "../utils/helper/AppError";
 import productModel from "../models/product.model";
 import productVariantModel from "../models/productVariant.model";
@@ -9,6 +9,7 @@ import brandModel from "../models/brand.model";
 import { CreateProductDto } from "../utils/dtos/dtos/product.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { ProductQuery } from "../utils/helper/helper.functions";
+import saleModel from "../models/sale.model";
 
 const addProduct = async (productData: CreateProductDto) => {
     const category = await categoryModel.findById(productData.categoryId);
@@ -156,8 +157,50 @@ const getAllProduct = async (queryString: ProductQuery = {}, isAdmin: boolean = 
     // Execute aggregation
     const results = await productModel.aggregate(pipeline);
     const totalDocuments = results[0]?.metadata[0]?.total || 0;
-    const products = results[0]?.data || [];
+    let products = results[0]?.data || [];
     const totalPages = Math.ceil(totalDocuments / limit);
+
+    // Apply active sales logic
+    const activeSales = await saleModel.find({
+        isActive: true,
+        startDate: { $lte: new Date() },
+        endDate: { $gte: new Date() }
+    });
+
+    if (activeSales.length > 0) {
+        products = products.map((product: any) => {
+            let bestDiscountAmt = 0;
+            let itemPrice = product.price;
+
+            for (const sale of activeSales) {
+                let applies = false;
+                if (sale.applyOn === ApplyOnType.PRODUCT && sale.productIds?.some((id: any) => id.toString() === product._id.toString())) applies = true;
+                if (sale.applyOn === ApplyOnType.CATEGORY && sale.categoryIds?.some((id: any) => id.toString() === product.categoryId.toString())) applies = true;
+                if (sale.applyOn === ApplyOnType.BRAND && sale.brandIds?.some((id: any) => id.toString() === product.brandId.toString())) applies = true;
+                if (sale.applyOn === ApplyOnType.EVERYTHING) applies = true;
+
+                if (applies) {
+                    let discountAmt = 0;
+                    if (sale.discountType === DiscountType.FIXED) {
+                        discountAmt = sale.discountValue;
+                    } else if (sale.discountType === DiscountType.PERCENTAGE) {
+                        discountAmt = itemPrice * (sale.discountValue / 100);
+                    }
+                    if (discountAmt > bestDiscountAmt) bestDiscountAmt = discountAmt;
+                }
+            }
+
+            if (bestDiscountAmt > itemPrice) bestDiscountAmt = itemPrice;
+            
+            if (bestDiscountAmt > 0) {
+                product.originalPrice = itemPrice;
+                product.price = itemPrice - bestDiscountAmt;
+                product.discountPercentage = Math.round((bestDiscountAmt / itemPrice) * 100);
+            }
+
+            return product;
+        });
+    }
 
     return {
         totalItems: totalDocuments,
@@ -182,7 +225,49 @@ const getProductById = async (_id: string, isAdmin: boolean = false) => {
     const variants = await productVariantModel.find(variantQuery).populate("colorId").populate("sizeId");
     const reviews = await reviewModel.find({ productId: _id }).populate("userId", "userName userEmail");
 
-    return { ...productById, variants, reviews };
+    // Apply active sales logic
+    const activeSales = await saleModel.find({
+        isActive: true,
+        startDate: { $lte: new Date() },
+        endDate: { $gte: new Date() }
+    });
+
+    let productPayload: any = { ...productById, variants, reviews };
+    if (activeSales.length > 0) {
+        let bestDiscountAmt = 0;
+        let itemPrice = variants.length > 0 ? Math.min(...variants.map(v => v.variantPrice)) : 0;
+        
+        for (const sale of activeSales) {
+            let applies = false;
+            if (sale.applyOn === ApplyOnType.PRODUCT && sale.productIds?.some((id: any) => id.toString() === productById._id.toString())) applies = true;
+            if (sale.applyOn === ApplyOnType.CATEGORY && sale.categoryIds?.some((id: any) => id.toString() === productById.categoryId.toString())) applies = true;
+            if (sale.applyOn === ApplyOnType.BRAND && sale.brandIds?.some((id: any) => id.toString() === productById.brandId.toString())) applies = true;
+            if (sale.applyOn === ApplyOnType.EVERYTHING) applies = true;
+
+            if (applies) {
+                let discountAmt = 0;
+                if (sale.discountType === DiscountType.FIXED) {
+                    discountAmt = sale.discountValue;
+                } else if (sale.discountType === DiscountType.PERCENTAGE) {
+                    discountAmt = itemPrice * (sale.discountValue / 100);
+                }
+                if (discountAmt > bestDiscountAmt) bestDiscountAmt = discountAmt;
+            }
+        }
+        
+        if (bestDiscountAmt > itemPrice) bestDiscountAmt = itemPrice;
+        if (bestDiscountAmt > 0) {
+            productPayload.originalPrice = itemPrice;
+            productPayload.price = itemPrice - bestDiscountAmt;
+            productPayload.discountPercentage = Math.round((bestDiscountAmt / itemPrice) * 100);
+        } else {
+            productPayload.price = itemPrice;
+        }
+    } else {
+        productPayload.price = variants.length > 0 ? Math.min(...variants.map(v => v.variantPrice)) : 0;
+    }
+
+    return productPayload;
 }
 
 const getRelatedProducts = async (categoryId: string, currentProductId: string) => {
@@ -335,7 +420,51 @@ const bulkImport = async (csvBuffer: Buffer) => {
         }
     }
 
-    return products;
+    let results = products;
+
+    // Apply active sales logic
+    const activeSales = await saleModel.find({
+        isActive: true,
+        startDate: { $lte: new Date() },
+        endDate: { $gte: new Date() }
+    });
+
+    if (activeSales.length > 0) {
+        results = results.map((product: any) => {
+            let bestDiscountAmt = 0;
+            let itemPrice = product.price;
+
+            for (const sale of activeSales) {
+                let applies = false;
+                if (sale.applyOn === ApplyOnType.PRODUCT && sale.productIds?.some((id: any) => id.toString() === product._id.toString())) applies = true;
+                if (sale.applyOn === ApplyOnType.CATEGORY && sale.categoryIds?.some((id: any) => id.toString() === product.categoryId.toString())) applies = true;
+                if (sale.applyOn === ApplyOnType.BRAND && sale.brandIds?.some((id: any) => id.toString() === product.brandId.toString())) applies = true;
+                if (sale.applyOn === ApplyOnType.EVERYTHING) applies = true;
+
+                if (applies) {
+                    let discountAmt = 0;
+                    if (sale.discountType === DiscountType.FIXED) {
+                        discountAmt = sale.discountValue;
+                    } else if (sale.discountType === DiscountType.PERCENTAGE) {
+                        discountAmt = itemPrice * (sale.discountValue / 100);
+                    }
+                    if (discountAmt > bestDiscountAmt) bestDiscountAmt = discountAmt;
+                }
+            }
+
+            if (bestDiscountAmt > itemPrice) bestDiscountAmt = itemPrice;
+            
+            if (bestDiscountAmt > 0) {
+                product.originalPrice = itemPrice;
+                product.price = itemPrice - bestDiscountAmt;
+                product.discountPercentage = Math.round((bestDiscountAmt / itemPrice) * 100);
+            }
+
+            return product;
+        });
+    }
+
+    return results;
 }
 
 export default {

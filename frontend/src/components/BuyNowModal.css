@@ -1,0 +1,136 @@
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  backdrop-filter: blur(4px);
+}
+
+.buy-now-modal {
+  background: var(--color-white);
+  border-radius: 12px;
+  width: 90%;
+  max-width: 400px;
+  padding: 24px;
+  position: relative;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+}
+
+.close-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-gray-500);
+}
+
+.close-btn:hover {
+  color: var(--color-black);
+}
+
+.modal-loading {
+  display: flex;
+  justify-content: center;
+  padding: 40px 0;
+}
+
+.modal-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  padding-right: 24px;
+}
+
+.modal-price {
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-price .price {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--color-black);
+}
+
+.modal-price .original-price {
+  color: var(--color-gray-500);
+  text-decoration: line-through;
+  font-size: 0.9rem;
+}
+
+.modal-section {
+  margin-bottom: 20px;
+}
+
+.modal-section label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--color-gray-600);
+}
+
+.color-selector, .size-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.color-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.color-btn.selected {
+  border-color: var(--color-black);
+  transform: scale(1.1);
+}
+
+.size-btn {
+  padding: 8px 16px;
+  border: 1px solid var(--color-gray-200);
+  background: var(--color-white);
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.size-btn.selected {
+  background: var(--color-black);
+  color: var(--color-white);
+  border-color: var(--color-black);
+}
+
+.size-btn.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: var(--color-gray-100);
+}
+
+.modal-checkout-btn {
+  width: 100%;
+  padding: 12px;
+  font-size: 1rem;
+  margin-top: 10px;
+}
+
+.modal-help-text {
+  font-size: 0.8rem;
+  color: var(--color-gray-500);
+  text-align: center;
+  margin-top: 12px;
+  line-height: 1.4;
+}
