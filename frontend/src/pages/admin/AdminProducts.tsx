@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Trash2, Plus, Edit, ArrowLeft, UploadCloud } from 'lucide-react';
+import { Trash2, Plus, Edit, UploadCloud } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 import Papa from 'papaparse';
@@ -33,7 +33,7 @@ const AdminProducts = () => {
 
   useEffect(() => {
     fetchProducts();
-  }, [page, searchFilter]);
+  }, [page, searchFilter, fetchProducts]);
 
   const handleDelete = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this product?')) return;

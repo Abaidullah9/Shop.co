@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Package, User, MapPin, CreditCard } from 'lucide-react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { Package, User, MapPin, CreditCard } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 

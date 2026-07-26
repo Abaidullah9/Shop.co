@@ -31,7 +31,7 @@ const AdminCustomers = () => {
 
   useEffect(() => {
     fetchCustomers();
-  }, [page, searchFilter]);
+  }, [page, searchFilter, fetchCustomers]);
 
   const handleDelete = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this customer?')) return;

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   TrendingUp, ShoppingBag, Users, Package, RefreshCw,
-  ChevronUp, ChevronDown, Clock, AlertCircle, Download, ArrowUpRight, DollarSign, Eye, ArrowLeft
+  ChevronUp, ChevronDown, Clock, AlertCircle
 } from 'lucide-react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,

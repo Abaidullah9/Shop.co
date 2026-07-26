@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Search, ShoppingCart, User, LogOut, Menu, X } from 'lucide-react';
+import { Search, ShoppingCart, User, Menu, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import './Navbar.css';
 
 const Navbar = () => {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { cart } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isBannerVisible, setIsBannerVisible] = useState(true);
@@ -26,11 +26,6 @@ const Navbar = () => {
       navigate(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
       setMobileSearchOpen(false);
     }
-  };
-
-  const handleLogout = async () => {
-    await logout();
-    navigate('/');
   };
 
   return (
@@ -76,8 +71,8 @@ const Navbar = () => {
                 <X size={24} />
               </button>
               <li><Link to="/shop" onClick={() => setIsMobileMenuOpen(false)}>Shop</Link></li>
-              <li><Link to="/shop?sale=true" onClick={() => setIsMobileMenuOpen(false)}>On Sale</Link></li>
-              <li><Link to="/shop?new=true" onClick={() => setIsMobileMenuOpen(false)}>New Arrivals</Link></li>
+              <li><Link to="/#top-selling" onClick={() => setIsMobileMenuOpen(false)}>On Sale</Link></li>
+              <li><Link to="/#new-arrivals" onClick={() => setIsMobileMenuOpen(false)}>New Arrivals</Link></li>
               <li><Link to="/#brands" onClick={() => setIsMobileMenuOpen(false)}>Brands</Link></li>
             </ul>
           </div>

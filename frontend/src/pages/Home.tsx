@@ -63,13 +63,23 @@ const Home = () => {
   };
 
   useEffect(() => {
-    if (location.hash === '#brands') {
-      const el = document.getElementById('brands');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth' });
+    if (loading) return; // Wait until content is rendered
+    
+    // Small timeout to ensure DOM layout is complete
+    const timer = setTimeout(() => {
+      if (location.hash === '#brands') {
+        const el = document.getElementById('brands');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      } else if (location.hash === '#new-arrivals') {
+        const el = document.getElementById('new-arrivals');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      } else if (location.hash === '#top-selling') {
+        const el = document.getElementById('top-selling');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
       }
-    }
-  }, [location]);
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [location.hash, loading]);
 
   useEffect(() => {
     const fetchHomeData = async () => {
@@ -187,7 +197,7 @@ const Home = () => {
       ) : (
         <>
           {/* New Arrivals */}
-          <section className="container products-section" style={{ position: 'relative' }}>
+          <section id="new-arrivals" className="container products-section" style={{ position: 'relative' }}>
             <div className="flex justify-between items-center" style={{ marginBottom: '32px' }}>
               <h2 className="section-title" style={{ margin: 0 }}>NEW ARRIVALS</h2>
               <div className="flex gap-sm">
@@ -223,7 +233,7 @@ const Home = () => {
           </div>
 
           {/* Top Selling */}
-          <section className="container products-section" style={{ position: 'relative' }}>
+          <section id="top-selling" className="container products-section" style={{ position: 'relative' }}>
             <div className="flex justify-between items-center" style={{ marginBottom: '32px' }}>
               <h2 className="section-title" style={{ margin: 0 }}>TOP SELLING</h2>
               <div className="flex gap-sm">

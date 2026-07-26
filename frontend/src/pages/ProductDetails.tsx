@@ -191,7 +191,7 @@ const ProductDetails = () => {
       setAddingToCart(true);
       await addToCart(currentVariant._id, quantity);
       toast.success(`Added ${quantity} to cart!`);
-    } catch (_err) {
+    } catch {
       toast.error('Failed to add to cart');
     } finally {
       setAddingToCart(false);

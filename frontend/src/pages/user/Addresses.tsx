@@ -29,7 +29,7 @@ const Addresses = () => {
     return () => {
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, []);
+  }, [timeoutId]);
 
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
