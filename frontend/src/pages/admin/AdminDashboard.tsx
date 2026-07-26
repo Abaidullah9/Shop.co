@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   TrendingUp, ShoppingBag, Users, Package, RefreshCw,
-  ChevronUp, ChevronDown, Clock, AlertCircle
+  ChevronUp, ChevronDown, Clock, AlertCircle, Download, ArrowUpRight, DollarSign, Eye, ArrowLeft
 } from 'lucide-react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -162,6 +162,7 @@ const AdminDashboard = () => {
   const [timeframe, setTimeframe] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [autoRefresh, setAutoRefresh] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const navigate = useNavigate();
 
   // ── Fetch all data ──
   const loadData = useCallback(async (showLoader = true) => {
@@ -237,11 +238,16 @@ const AdminDashboard = () => {
     <div className="admin-dashboard">
       {/* Header */}
       <div className="flex justify-between items-center flex-wrap" style={{ gap: '12px', marginBottom: '28px' }}>
-        <div>
-          <h1 className="admin-page-title" style={{ marginBottom: 0 }}>Dashboard</h1>
-          <p className="admin-page-sub" style={{ marginBottom: 0, marginTop: '4px' }}>
-            Welcome back. Here's what's happening today.
-          </p>
+        <div className="flex items-center gap-md">
+          <button className="btn btn-outline hide-desktop" style={{ padding: '8px 12px', minHeight: 'auto', borderRadius: '8px', alignSelf: 'flex-start' }} onClick={() => navigate(-1)}>
+            ← Back
+          </button>
+          <div>
+            <h1 className="admin-page-title" style={{ marginBottom: 0 }}>Dashboard</h1>
+            <p className="admin-page-sub" style={{ marginBottom: 0, marginTop: '4px' }}>
+              Welcome back. Here's what's happening today.
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-md">
           <button

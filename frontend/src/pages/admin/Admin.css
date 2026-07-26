@@ -479,6 +479,13 @@
   }
 }
 
+.admin-split-layout {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  flex-direction: row;
+}
+
 /* ---- Mobile ≤576px ---- */
 @media (max-width: 576px) {
   .admin-content {
@@ -537,5 +544,9 @@
 
   .admin-table-header input[type="text"] {
     width: 100% !important;
+  }
+
+  .admin-split-layout {
+    flex-direction: column;
   }
 }
