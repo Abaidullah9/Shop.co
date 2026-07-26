@@ -7,6 +7,7 @@ import "dotenv/config";
 process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "sk_test_dummy";
 process.env.NODE_ENV = "test";
 
+import { execSync } from "child_process";
 import request from "supertest";
 import mongoose from "mongoose";
 import { app } from "../src/server";
@@ -28,7 +29,8 @@ import { OrderStatus, DiscountType, ApplyOnType, CouponType } from "../src/utils
 // already catches the replica-set error on standalone MongoDB and falls
 // back to running the callback without a transaction wrapper.
 
-const TEST_DB = process.env.MONGO_URI || "mongodb://localhost:27017/ecommerce_test";
+// Use the app's database — only Ecommerce-1 is used (no separate test DB)
+const TEST_DB = process.env.MONGO_URI || "mongodb://localhost:27017/Ecommerce-1";
 
 interface TestUser {
   token?: string;
@@ -96,6 +98,8 @@ async function loginAsAdmin(user: TestUser) {
 // ============================================================
 async function runTests() {
   console.log("\n🔷 CONNECTING TO TEST DB...");
+  // Disconnect any existing connection first (e.g. from seed scripts)
+  await mongoose.disconnect().catch(() => {});
   await mongoose.connect(TEST_DB);
   console.log("✅ Connected to test DB");
 
@@ -686,6 +690,20 @@ async function runTests() {
   } finally {
     await mongoose.disconnect();
     console.log("🔌 Disconnected from test DB");
+
+    // Auto-restore seed data since tests wiped Ecommerce-1
+    console.log("\n🔄 Restoring seed data...");
+    try {
+      execSync("npx tsx seed-mens-clothing.ts", {
+        cwd: process.cwd(),
+        stdio: "pipe",
+        timeout: 60000,
+      });
+      console.log("✅ Seed data restored\n");
+    } catch (seedErr) {
+      console.error("⚠️  Seed restore failed (non-fatal):", (seedErr as Error).message);
+      console.log("   Run: npx tsx seed-mens-clothing.ts\n");
+    }
   }
 }
 

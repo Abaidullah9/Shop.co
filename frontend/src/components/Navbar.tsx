@@ -18,11 +18,13 @@ const Navbar = () => {
   ) || 0;
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
       navigate(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
+      setMobileSearchOpen(false);
     }
   };
 
@@ -73,12 +75,22 @@ const Navbar = () => {
               <li><Link to="/shop" onClick={() => setIsMobileMenuOpen(false)}>Shop</Link></li>
               <li><Link to="/shop?sale=true" onClick={() => setIsMobileMenuOpen(false)}>On Sale</Link></li>
               <li><Link to="/shop?new=true" onClick={() => setIsMobileMenuOpen(false)}>New Arrivals</Link></li>
-              <li><a href="/#brands" onClick={() => setIsMobileMenuOpen(false)}>Brands</a></li>
+              <li><Link to="/#brands" onClick={() => setIsMobileMenuOpen(false)}>Brands</Link></li>
             </ul>
           </div>
 
           {/* Right: search + icons */}
           <div className="nav-right">
+            {/* Mobile search trigger */}
+            <button
+              className="mobile-search-btn"
+              onClick={() => setMobileSearchOpen(true)}
+              aria-label="Open search"
+            >
+              <Search size={20} />
+            </button>
+
+            {/* Desktop search bar */}
             <form className="search-bar" onSubmit={handleSearchSubmit}>
               <Search size={18} className="search-icon" />
               <input 
@@ -89,6 +101,37 @@ const Navbar = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </form>
+
+            {/* Mobile search overlay */}
+            {mobileSearchOpen && (
+              <>
+                <div
+                  style={{
+                    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)',
+                    zIndex: 9997, animation: 'fadeIn 0.15s ease-out'
+                  }}
+                  onClick={() => setMobileSearchOpen(false)}
+                />
+                <div className="mobile-search-overlay">
+                  <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: '8px', flex: 1 }}>
+                    <input
+                      type="text"
+                      placeholder="Search products..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      autoFocus
+                    />
+                    <button type="submit" className="btn btn-primary btn-sm">Go</button>
+                  </form>
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() => { setMobileSearchOpen(false); setSearchQuery(''); }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </>
+            )}
 
             <div className="nav-icons">
               <Link to="/cart" className="cart-icon-wrapper" aria-label="Cart">

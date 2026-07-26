@@ -293,7 +293,7 @@ const bulkImport = async (csvBuffer: Buffer) => {
             // continue importing others
         }
     }
-    
+
     return products;
 }
 

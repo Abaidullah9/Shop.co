@@ -1,5 +1,6 @@
 .user-layout {
-  padding: var(--space-xxl) 0;
+  padding-top: var(--space-xxl);
+  padding-bottom: var(--space-xxl);
   display: flex;
   gap: var(--space-xl);
   min-height: 60vh;
@@ -22,14 +23,12 @@
   padding: var(--space-md) var(--space-sm);
   margin-bottom: var(--space-md);
 }
-
 .user-greeting-name {
   font-family: var(--font-body);
   font-weight: 700;
   font-size: 1.1rem;
   color: var(--color-black);
 }
-
 .user-greeting-sub {
   font-size: 0.8rem;
   color: var(--color-gray-500);
@@ -66,13 +65,12 @@
   width: 100%;
   text-align: left;
   font-size: 0.95rem;
+  min-height: 44px;
 }
-
 .user-nav-item:hover {
   background-color: var(--color-gray-50);
   color: var(--color-black);
 }
-
 .user-nav-item.active {
   background-color: var(--color-black);
   color: var(--color-white);
@@ -117,6 +115,7 @@
   font-family: var(--font-body);
   margin-bottom: 8px;
   box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  flex-shrink: 0;
 }
 
 .profile-header {
@@ -127,14 +126,12 @@
   background: linear-gradient(135deg, #fafafa, #f5f5f5);
   border-bottom: 1px solid rgba(0,0,0,0.04);
 }
-
 .profile-header-info h3 {
   font-family: var(--font-body);
   font-size: 1.25rem;
   font-weight: 700;
   margin-bottom: 2px;
 }
-
 .profile-header-info p {
   color: var(--color-gray-500);
   font-size: 0.85rem;
@@ -146,20 +143,20 @@
   align-items: center;
   padding: 18px 32px;
 }
-
 .profile-row:not(:last-child) {
   border-bottom: 1px solid rgba(0,0,0,0.04);
 }
-
 .profile-label {
   color: var(--color-gray-500);
   font-weight: 500;
   font-size: 0.9rem;
 }
-
 .profile-value {
   font-weight: 600;
   font-size: 0.95rem;
+  text-align: right;
+  max-width: 50%;
+  word-break: break-word;
 }
 
 /* Address Cards */
@@ -179,12 +176,10 @@
   animation: slideUp 0.4s ease-out;
   animation-fill-mode: both;
 }
-
 .address-card:hover {
   border-color: rgba(0,0,0,0.12);
   box-shadow: 0 4px 20px rgba(0,0,0,0.06);
 }
-
 .address-card:nth-child(1) { animation-delay: 0s; }
 .address-card:nth-child(2) { animation-delay: 0.05s; }
 .address-card:nth-child(3) { animation-delay: 0.1s; }
@@ -204,19 +199,16 @@
   border-radius: var(--radius-full);
   margin-bottom: 12px;
 }
-
 .address-street {
   font-weight: 600;
   font-size: 1rem;
   margin-bottom: 6px;
 }
-
 .address-detail {
   color: var(--color-gray-500);
   font-size: 0.875rem;
   line-height: 1.6;
 }
-
 .address-phone {
   display: flex;
   align-items: center;
@@ -225,13 +217,11 @@
   font-size: 0.875rem;
   margin-top: 8px;
 }
-
 .address-actions {
   margin-top: 16px;
   padding-top: 16px;
   border-top: 1px solid rgba(0,0,0,0.04);
 }
-
 .address-delete-btn {
   display: inline-flex;
   align-items: center;
@@ -245,8 +235,8 @@
   border: 1px solid #fecaca;
   cursor: pointer;
   transition: all 0.2s ease;
+  min-height: 36px;
 }
-
 .address-delete-btn:hover {
   background: #fef2f2;
   border-color: #dc2626;
@@ -261,7 +251,6 @@
   box-shadow: 0 2px 12px rgba(0,0,0,0.04);
   animation: slideUp 0.4s ease-out;
 }
-
 .new-address-form h3 {
   font-family: var(--font-body);
   font-size: 1.1rem;
@@ -273,11 +262,9 @@
   padding-bottom: 16px;
   border-bottom: 1px solid rgba(0,0,0,0.06);
 }
-
 .new-address-form .input-group {
   margin-bottom: 24px;
 }
-
 .new-address-form .input {
   background-color: transparent !important;
   border: none !important;
@@ -287,7 +274,6 @@
   font-size: 1rem !important;
   transition: border-color 0.2s ease !important;
 }
-
 .new-address-form .input:focus {
   border-bottom-color: var(--color-black) !important;
   box-shadow: none !important;
@@ -297,7 +283,6 @@
   display: flex;
   gap: 24px;
 }
-
 .form-row .input-group {
   flex: 1;
 }
@@ -313,11 +298,9 @@
   animation: slideUp 0.4s ease-out;
   animation-fill-mode: both;
 }
-
 .order-card:hover {
   box-shadow: 0 4px 20px rgba(0,0,0,0.06);
 }
-
 .order-card:nth-child(1) { animation-delay: 0s; }
 .order-card:nth-child(2) { animation-delay: 0.05s; }
 .order-card:nth-child(3) { animation-delay: 0.1s; }
@@ -325,18 +308,15 @@
 .order-header {
   padding: 20px 24px;
 }
-
 .order-id {
   font-family: var(--font-body);
   font-weight: 700;
   font-size: 0.95rem;
 }
-
 .order-date {
   color: var(--color-gray-500);
   font-size: 0.85rem;
 }
-
 .order-status {
   padding: 6px 16px;
   border-radius: var(--radius-full);
@@ -345,7 +325,6 @@
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
-
 .status-pending { color: #d97706; background-color: #fef3c7; }
 .status-processing { color: #2563eb; background-color: #dbeafe; }
 .status-shipped { color: #7c3aed; background-color: #ede9fe; }
@@ -358,25 +337,123 @@
   border-top: 1px solid rgba(0,0,0,0.04);
 }
 
-@media (max-width: 768px) {
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+
+@media (max-width: 900px) {
   .user-layout {
     flex-direction: column;
+    padding: var(--space-lg) 0;
   }
-  
+
   .user-sidebar {
     width: 100%;
+    position: sticky;
+    top: 72px;
+    z-index: 10;
+    border-radius: 16px;
+    padding: var(--space-md);
   }
-  
+
+  .user-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .user-nav-item {
+    flex: 1;
+    min-width: 100px;
+    justify-content: center;
+    padding: 10px 12px;
+    font-size: 0.85rem;
+  }
+
+  .user-greeting {
+    display: none;
+  }
+
   .address-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   }
-  
+
   .profile-row {
-    padding: 16px 20px;
+    padding: 14px 20px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .profile-value {
+    text-align: left;
+    max-width: 100%;
   }
 
   .form-row {
     flex-direction: column;
     gap: 0;
+  }
+}
+
+@media (max-width: 576px) {
+  .user-layout {
+    padding: var(--space-md) 0;
+    gap: var(--space-md);
+  }
+
+  .user-sidebar {
+    padding: 12px;
+    top: 64px;
+  }
+
+  .user-nav-item {
+    min-width: 80px;
+    padding: 8px 10px;
+    font-size: 0.8rem;
+    min-height: 36px;
+  }
+
+  .profile-header {
+    flex-direction: column;
+    text-align: center;
+    padding: 20px 16px;
+  }
+
+  .profile-row {
+    padding: 12px 16px;
+  }
+
+  .address-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .address-card {
+    padding: 16px;
+  }
+
+  .new-address-form {
+    padding: 20px;
+  }
+
+  .order-header {
+    padding: 16px;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .order-details {
+    padding: 16px;
+  }
+
+  .order-header .flex {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .order-details .flex {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 8px;
   }
 }

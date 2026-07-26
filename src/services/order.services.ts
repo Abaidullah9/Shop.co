@@ -310,10 +310,16 @@ const getOrderById = async (_id: string, isAdminUser: boolean = false, userId?: 
     if (!order) return null;
 
     // Ownership check: if requester is not admin, verify they own this order
+    // Note: userId is populated by Mongoose, so it's an object { _id, userName, userEmail }
     if (!isAdminUser) {
         let ownerMatch = false;
-        if (userId) ownerMatch = order.userId?.toString() === userId;
-        else if (uuid) ownerMatch = order.guestUuid === uuid;
+        if (userId) {
+            // userId is populated by Mongoose: { _id, userName, userEmail }
+            const orderUserId = (order.userId as any)?._id?.toString() || '';
+            ownerMatch = orderUserId === userId;
+        } else if (uuid) {
+            ownerMatch = order.guestUuid === uuid;
+        }
         if (!ownerMatch) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
     }
 

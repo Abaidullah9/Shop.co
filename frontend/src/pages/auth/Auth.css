@@ -3,7 +3,8 @@
   justify-content: center;
   align-items: center;
   min-height: 70vh;
-  padding: var(--space-xxl) 0;
+  padding-top: var(--space-xxl);
+  padding-bottom: var(--space-xxl);
   background: linear-gradient(135deg, #fafafa 0%, #f0eeed 100%);
   position: relative;
 }

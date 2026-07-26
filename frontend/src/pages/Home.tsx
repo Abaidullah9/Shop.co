@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import ProductCard from '../components/ProductCard';
 import api from '../services/api';
 import './Home.css';
@@ -51,6 +51,16 @@ const Home = () => {
   const [topSelling, setTopSelling] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ brands: 200, products: 2000, customers: 30000 });
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.hash === '#brands') {
+      const el = document.getElementById('brands');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+  }, [location]);
 
   useEffect(() => {
     const fetchHomeData = async () => {

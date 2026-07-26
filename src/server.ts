@@ -1,10 +1,10 @@
-import "../src/config/env.config"; // Validate ENV on boot
+import "./config/env.config"; // Validate ENV on boot
 import "dotenv/config";
-import connectDB from "../src/config/db";
+import connectDB from "./config/db";
 import express, { NextFunction, Request, Response } from "express";
 import cookieParser from "cookie-parser";
 import { StatusCode } from "./utils/helper/constants/enum";
-import routes from "../src/routes";
+import routes from "./routes";
 import cors from "cors";
 import helmet from "helmet";
 import mongoSanitize from "express-mongo-sanitize";

@@ -1,11 +1,15 @@
+import { useState } from 'react';
 import { Outlet, Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { LayoutDashboard, Package, Tag, Settings, LogOut, ShoppingCart, Users, Percent } from 'lucide-react';
+import { LayoutDashboard, Package, Tag, Settings, LogOut, ShoppingCart, Users, Percent, Menu, X } from 'lucide-react';
 import './Admin.css';
 
 const AdminLayout = () => {
   const { user, isLoading, logout, isAdmin } = useAuth();
   const location = useLocation();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const closeSidebar = () => setSidebarOpen(false);
 
   if (isLoading) return (
     <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
@@ -30,9 +34,15 @@ const AdminLayout = () => {
 
   return (
     <div className="admin-layout">
+      {/* Mobile sidebar overlay */}
+      <div
+        className={`admin-sidebar-overlay${sidebarOpen ? ' show' : ''}`}
+        onClick={closeSidebar}
+      />
+
       {/* Sidebar */}
-      <aside className="admin-sidebar">
-        <Link to="/admin" className="admin-brand" style={{ textDecoration: 'none' }}>
+      <aside className={`admin-sidebar${sidebarOpen ? ' open' : ''}`}>
+        <Link to="/admin" className="admin-brand" style={{ textDecoration: 'none' }} onClick={closeSidebar}>
           <span className="admin-brand-logo">S</span>
           <div>
             <h2 className="admin-brand-name">SHOP.CO</h2>
@@ -50,6 +60,7 @@ const AdminLayout = () => {
                 key={item.to}
                 to={item.to}
                 className={`admin-nav-item ${isActive ? 'active' : ''}`}
+                onClick={closeSidebar}
               >
                 {item.icon}
                 <span>{item.label}</span>
@@ -68,7 +79,7 @@ const AdminLayout = () => {
               <p className="admin-user-email">{user.userEmail}</p>
             </div>
           </div>
-          <button className="admin-logout-btn" onClick={logout}>
+          <button className="admin-logout-btn" onClick={() => { logout(); closeSidebar(); }}>
             <LogOut size={16} />
             <span>Sign Out</span>
           </button>
@@ -77,6 +88,15 @@ const AdminLayout = () => {
 
       {/* Main Content */}
       <main className="admin-main">
+        {/* Mobile top bar */}
+        <div className="admin-topbar">
+          <button className="admin-mobile-toggle" onClick={() => setSidebarOpen(o => !o)}>
+            {sidebarOpen ? <X size={22} /> : <Menu size={22} />}
+          </button>
+          <span className="admin-topbar-title">SHOP.CO Admin</span>
+          <div style={{ width: 40 }} /> {/* Spacer for centering */}
+        </div>
+
         <div className="admin-content">
           <Outlet />
         </div>
