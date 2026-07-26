@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
-import { PackageOpen, Clock, AlertCircle, X, Eye, Star, ShoppingBag } from 'lucide-react';
+import { PackageOpen, Clock, AlertCircle, X, Eye, Star } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
 const Orders = () => {
@@ -12,7 +11,6 @@ const Orders = () => {
   const [reviewProduct, setReviewProduct] = useState<{ productId: string; orderId: string } | null>(null);
   const [reviewForm, setReviewForm] = useState({ rating: 5, reviewDetail: '' });
   const [submittingReview, setSubmittingReview] = useState(false);
-  const { user } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
