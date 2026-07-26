@@ -234,12 +234,16 @@ const addOrder = async (userId: string | undefined, uuid: string | undefined, or
         session.endSession();
 
         // Post-transaction: Send Order Confirmation Email
-        if (result && result.userId) {
-            userModel.findById(result.userId).then(user => {
-                if (user && user.userEmail) {
-                    sendOrderConfirmation(user.userEmail, result).catch(console.error);
-                }
-            }).catch(console.error);
+        if (result) {
+            if (result.userId) {
+                userModel.findById(result.userId).then(user => {
+                    if (user && user.userEmail) {
+                        sendOrderConfirmation(user.userEmail, result).catch(console.error);
+                    }
+                }).catch(console.error);
+            } else if (result.shippingAddress && result.shippingAddress.email) {
+                sendOrderConfirmation(result.shippingAddress.email, result).catch(console.error);
+            }
         }
 
         return result;

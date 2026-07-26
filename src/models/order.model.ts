@@ -21,9 +21,10 @@ import { MESSAGES } from "../utils/helper/constants/messages";
 //     phone: string;
 //     street: string;
 //     city: string;
-//     state: string;
+//     state?: string;
 //     country: string;
-//     zipcode: string;
+//     zipcode?: string;
+//     email?: string;
 //   };
 //   subtotal: number;
 //   coupon?: {
@@ -54,9 +55,10 @@ export interface IOrder extends mongoose.Document {
     phone: string;
     street: string;
     city: string;
-    state: string;
+    state?: string;
     country: string;
-    zipcode: string;
+    zipcode?: string;
+    email?: string;
   };
   subtotal: number;
   coupon?: {
@@ -104,9 +106,10 @@ const orderSchema = new mongoose.Schema(
       phone: { type: String, required: true },
       street: { type: String, required: true },
       city: { type: String, required: true },
-      state: { type: String, required: true },
+      state: { type: String, default: "" },
       country: { type: String, required: true },
-      zipcode: { type: String, required: true },
+      zipcode: { type: String, default: "" },
+      email: { type: String }
     },
     subtotal: { type: Number, required: true },
     coupon: {

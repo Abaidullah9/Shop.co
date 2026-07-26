@@ -157,9 +157,10 @@ export const createOrderSchema = z.object({
         phone: z.string().min(1, "Phone number is required"),
         street: z.string().min(1, "Street is required"),
         city: z.string().min(1, "City is required"),
-        state: z.string().min(1, "State is required"),
+        state: z.string().optional().or(z.literal('')),
         country: z.string().min(1, "Country is required"),
-        zipcode: z.string().min(1, "Zipcode is required"),
+        zipcode: z.string().optional().or(z.literal('')),
+        email: z.string().email("Invalid email format").optional().or(z.literal('')),
       })
       .optional(),
     couponCode: z.string().optional(),

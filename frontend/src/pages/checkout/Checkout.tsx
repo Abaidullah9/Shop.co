@@ -139,7 +139,7 @@ const Checkout = () => {
         zipcode: selectedAddr.zipcode
       };
     } else {
-      if (!guestAddress.userName || !guestAddress.phone || !guestAddress.street || !guestAddress.city || !guestAddress.country) {
+      if (!guestAddress.userName || !guestAddress.email || !guestAddress.phone || !guestAddress.street || !guestAddress.city || !guestAddress.country) {
         toast.error("Please fill in all required shipping details.");
         return;
       }
