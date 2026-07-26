@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { Trash2, Edit, X, Save } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 
 const AdminCustomers = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [customers, setCustomers] = useState<any[]>([]);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
@@ -69,8 +71,13 @@ const AdminCustomers = () => {
 
   return (
     <div className="admin-customers" style={{ position: 'relative' }}>
-      <div className="flex justify-between items-center" style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Customer List</h1>
+      <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+        <div className="flex items-center gap-md">
+          <button className="btn btn-outline hide-desktop" style={{ padding: '8px 12px', minHeight: 'auto', borderRadius: '8px' }} onClick={() => navigate(-1)}>
+            ← Back
+          </button>
+          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Customer List</h1>
+        </div>
         <div className="flex gap-sm items-center">
           <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--color-gray-600)', whiteSpace: 'nowrap' }}>Filter by:</span>
           <input 
@@ -87,7 +94,7 @@ const AdminCustomers = () => {
         </div>
       </div>
       {error && <div style={{ padding: '16px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '24px' }}>{error}</div>}
-      <div style={{ backgroundColor: 'var(--color-white)', borderRadius: '12px', border: '1px solid var(--color-gray-100)', overflow: 'hidden' }}>
+      <div className="admin-table-wrapper">
         <table className="admin-table">
           <thead>
             <tr>

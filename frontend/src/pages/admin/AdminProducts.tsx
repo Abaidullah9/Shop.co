@@ -103,7 +103,7 @@ const AdminProducts = () => {
       {loading ? (
         <div>Loading products...</div>
       ) : (
-        <div style={{ backgroundColor: 'var(--color-white)', borderRadius: '12px', border: '1px solid var(--color-gray-100)', overflow: 'hidden' }}>
+        <div className="admin-table-wrapper">
           <table className="admin-table">
             <thead>
               <tr>

@@ -173,7 +173,12 @@ const Checkout = () => {
 
   return (
     <div className="container cart-page">
-      <h1 className="cart-title">Checkout</h1>
+      <div className="flex items-center gap-md" style={{ marginBottom: '24px' }}>
+        <button className="btn btn-outline hide-desktop" style={{ padding: '8px 12px', minHeight: 'auto', borderRadius: '8px' }} onClick={() => navigate(-1)}>
+          ← Back
+        </button>
+        <h1 className="cart-title" style={{ margin: 0 }}>Checkout</h1>
+      </div>
       <div className="cart-layout">
         
         {/* Left column: Address and Payment */}

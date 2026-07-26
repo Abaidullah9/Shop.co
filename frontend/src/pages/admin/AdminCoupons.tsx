@@ -75,7 +75,7 @@ const AdminCoupons = () => {
 
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
         {/* Existing Coupons Table */}
-        <div style={{ flex: 2, backgroundColor: 'var(--color-white)', borderRadius: '12px', border: '1px solid var(--color-gray-100)', overflow: 'hidden' }}>
+        <div className="admin-table-wrapper" style={{ flex: 2 }}>
           <table className="admin-table">
             <thead>
               <tr>
