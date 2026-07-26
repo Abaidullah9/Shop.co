@@ -15,6 +15,7 @@ router.get("/:_id", attachUser, orderController.getOrderById);
 router.put("/:_id", isAuthenticated, isAdmin, orderController.updateOrder);
 router.delete("/:_id", isAuthenticated, isAdmin, orderController.deleteOrder);
 router.patch("/:_id/cancel", attachUser, orderController.cancelOrder);
+router.patch("/:_id/soft-delete", isAuthenticated, orderController.softDeleteOrder);
 router.patch("/:_id/status", isAuthenticated, isAdmin, validateResource(updateOrderStatusSchema), orderController.updateStatus);
 
 export default router;

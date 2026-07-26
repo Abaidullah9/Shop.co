@@ -75,6 +75,7 @@ export interface IOrder extends mongoose.Document {
   idempotencyKey?: string;
   paymentIntentId?: string;
   isDeleted: boolean;
+  isDeletedByUser: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -124,6 +125,7 @@ const orderSchema = new mongoose.Schema(
     idempotencyKey: { type: String, unique: true, sparse: true },
     paymentIntentId: { type: String, sparse: true },
     isDeleted: { type: Boolean, default: false },
+    isDeletedByUser: { type: Boolean, default: false },
   },
   { timestamps: true, optimisticConcurrency: true }
 );

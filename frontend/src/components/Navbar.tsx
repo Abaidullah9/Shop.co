@@ -147,7 +147,6 @@ const Navbar = () => {
               {user ? (
                 <>
                   <Link to="/profile" aria-label="Profile"><User size={24} /></Link>
-                  <button onClick={handleLogout} aria-label="Logout"><LogOut size={24} /></button>
                 </>
               ) : (
                 <Link to="/auth/login" aria-label="Login"><User size={24} /></Link>

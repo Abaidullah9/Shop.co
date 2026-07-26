@@ -4,6 +4,7 @@ import { CreateOrderDto } from "../utils/dtos/dtos/order.dto";
 import orderServices from "../services/order.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";
+import { AppError } from "../utils/helper/AppError";
 import roleModel from "../models/role.model";
 
 const addOrder = catchAsync(async (req: Request, res: Response) => {
@@ -65,6 +66,14 @@ const deleteOrder = catchAsync(async (req: Request, res: Response) => {
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ORDER_DELETED_SUCCESSFULLY, data: deletedOrder });
 });
 
+const softDeleteOrder = catchAsync(async(req: Request, res: Response) => {
+    const { _id } = req.params;
+    if (!req.user) throw new AppError("Unauthorized", StatusCode.UNAUTHORIZED);
+    
+    const result = await orderServices.softDeleteOrderByUser(_id as string, req.user._id.toString());
+    res.status(StatusCode.OK).json({ success: true, message: "Order removed from history successfully", data: result });
+});
+
 const cancelOrder = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
     const { abandon } = req.query;
@@ -98,6 +107,7 @@ export default {
     updateOrder,
     deleteOrder,
     cancelOrder,
+    softDeleteOrder,
     updateStatus,
     bulkUpdateStatus
 }

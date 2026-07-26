@@ -28,6 +28,7 @@ const ProductDetails = () => {
   // Tabs & Reviews
   const [activeTab, setActiveTab] = useState<'details'|'reviews'|'faqs'>('details');
   const [showReviewForm, setShowReviewForm] = useState(false);
+  const [showSizeGuide, setShowSizeGuide] = useState(false);
   const [newReview, setNewReview] = useState({ rating: 5, reviewDetail: '' });
 
   const handleAddReview = async (e: React.FormEvent) => {
@@ -277,6 +278,13 @@ const ProductDetails = () => {
             <div className="selector-group">
                <div className="flex justify-between items-center" style={{marginBottom: '16px'}}>
                 <span className="selector-label" style={{margin: 0}}>Choose Size</span>
+                <button 
+                  className="btn btn-outline btn-sm" 
+                  onClick={() => setShowSizeGuide(true)}
+                  style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+                >
+                  Size Guide
+                </button>
               </div>
               <div className="flex gap-sm flex-wrap">
                 {availableSizes.map((size: any) => {
@@ -423,6 +431,66 @@ const ProductDetails = () => {
           </div>
         )}
       </div>
+      
+      {/* Size Guide Modal */}
+      {showSizeGuide && (
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ backgroundColor: 'var(--color-white)', borderRadius: '12px', padding: '24px', maxWidth: '600px', width: '100%', position: 'relative', maxHeight: '90vh', overflowY: 'auto' }}>
+            <button 
+              onClick={() => setShowSizeGuide(false)}
+              style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.5rem', lineHeight: 1 }}
+            >
+              &times;
+            </button>
+            <h2 style={{ marginBottom: '24px', fontSize: '1.5rem' }}>Size Guide</h2>
+            <p style={{ marginBottom: '16px', color: 'var(--color-gray-600)' }}>Use this standard sizing chart to find your perfect fit.</p>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ backgroundColor: 'var(--color-gray-50)', borderBottom: '2px solid var(--color-gray-200)' }}>
+                    <th style={{ padding: '12px 16px' }}>Size</th>
+                    <th style={{ padding: '12px 16px' }}>Chest (in)</th>
+                    <th style={{ padding: '12px 16px' }}>Waist (in)</th>
+                    <th style={{ padding: '12px 16px' }}>Hips (in)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
+                    <td style={{ padding: '12px 16px', fontWeight: 600 }}>S (Small)</td>
+                    <td style={{ padding: '12px 16px' }}>34 - 36</td>
+                    <td style={{ padding: '12px 16px' }}>28 - 30</td>
+                    <td style={{ padding: '12px 16px' }}>35 - 37</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
+                    <td style={{ padding: '12px 16px', fontWeight: 600 }}>M (Medium)</td>
+                    <td style={{ padding: '12px 16px' }}>38 - 40</td>
+                    <td style={{ padding: '12px 16px' }}>32 - 34</td>
+                    <td style={{ padding: '12px 16px' }}>39 - 41</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
+                    <td style={{ padding: '12px 16px', fontWeight: 600 }}>L (Large)</td>
+                    <td style={{ padding: '12px 16px' }}>42 - 44</td>
+                    <td style={{ padding: '12px 16px' }}>36 - 38</td>
+                    <td style={{ padding: '12px 16px' }}>43 - 45</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid var(--color-gray-100)' }}>
+                    <td style={{ padding: '12px 16px', fontWeight: 600 }}>XL (X-Large)</td>
+                    <td style={{ padding: '12px 16px' }}>46 - 48</td>
+                    <td style={{ padding: '12px 16px' }}>40 - 42</td>
+                    <td style={{ padding: '12px 16px' }}>47 - 49</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div style={{ marginTop: '24px', padding: '16px', backgroundColor: 'var(--color-gray-50)', borderRadius: '8px', fontSize: '0.875rem', color: 'var(--color-gray-600)' }}>
+              <strong>How to measure:</strong><br />
+              <strong>Chest:</strong> Measure under arms around the fullest part of the chest.<br />
+              <strong>Waist:</strong> Measure around the natural waistline, keeping the tape comfortably loose.<br />
+              <strong>Hips:</strong> Measure around the fullest part of the body, usually 8" below natural waist.
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

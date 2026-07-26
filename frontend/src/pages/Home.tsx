@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useLocation } from 'react-router-dom';
 import ProductCard from '../components/ProductCard';
@@ -51,7 +51,16 @@ const Home = () => {
   const [topSelling, setTopSelling] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ brands: 200, products: 2000, customers: 30000 });
+  const newArrivalsRef = useRef<HTMLDivElement>(null);
+  const topSellingRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+
+  const scrollContainer = (ref: React.RefObject<HTMLDivElement>, direction: 'left' | 'right') => {
+    if (ref.current) {
+      const scrollAmount = ref.current.clientWidth * 0.8;
+      ref.current.scrollBy({ left: direction === 'left' ? -scrollAmount : scrollAmount, behavior: 'smooth' });
+    }
+  };
 
   useEffect(() => {
     if (location.hash === '#brands') {
@@ -178,11 +187,21 @@ const Home = () => {
       ) : (
         <>
           {/* New Arrivals */}
-          <section className="container products-section">
-            <h2 className="section-title">NEW ARRIVALS</h2>
-            <div className="products-grid">
+          <section className="container products-section" style={{ position: 'relative' }}>
+            <div className="flex justify-between items-center" style={{ marginBottom: '32px' }}>
+              <h2 className="section-title" style={{ margin: 0 }}>NEW ARRIVALS</h2>
+              <div className="flex gap-sm">
+                <button className="btn btn-outline" style={{ padding: '8px 12px', borderRadius: '50%' }} onClick={() => scrollContainer(newArrivalsRef, 'left')}>
+                  &larr;
+                </button>
+                <button className="btn btn-outline" style={{ padding: '8px 12px', borderRadius: '50%' }} onClick={() => scrollContainer(newArrivalsRef, 'right')}>
+                  &rarr;
+                </button>
+              </div>
+            </div>
+            <div className="carousel-grid" ref={newArrivalsRef}>
               {newArrivals.length > 0
-                ? newArrivals.slice(0, 4).map((product: any) => (
+                ? newArrivals.map((product: any) => (
                     <ProductCard key={product._id} {...product} />
                   ))
                 : [1, 2, 3, 4].map((i) => (
@@ -204,11 +223,21 @@ const Home = () => {
           </div>
 
           {/* Top Selling */}
-          <section className="container products-section">
-            <h2 className="section-title">TOP SELLING</h2>
-            <div className="products-grid">
+          <section className="container products-section" style={{ position: 'relative' }}>
+            <div className="flex justify-between items-center" style={{ marginBottom: '32px' }}>
+              <h2 className="section-title" style={{ margin: 0 }}>TOP SELLING</h2>
+              <div className="flex gap-sm">
+                <button className="btn btn-outline" style={{ padding: '8px 12px', borderRadius: '50%' }} onClick={() => scrollContainer(topSellingRef, 'left')}>
+                  &larr;
+                </button>
+                <button className="btn btn-outline" style={{ padding: '8px 12px', borderRadius: '50%' }} onClick={() => scrollContainer(topSellingRef, 'right')}>
+                  &rarr;
+                </button>
+              </div>
+            </div>
+            <div className="carousel-grid" ref={topSellingRef}>
               {topSelling.length > 0
-                ? topSelling.slice(0, 4).map((product: any) => (
+                ? topSelling.map((product: any) => (
                     <ProductCard key={product._id} {...product} />
                   ))
                 : [1, 2, 3, 4].map((i) => (

@@ -328,7 +328,7 @@ const getOrderById = async (_id: string, isAdminUser: boolean = false, userId?: 
 
 const getMyOrders = async (userId: string) => {
     if (!userId) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    const orders = await orderModel.find({ userId, isDeleted: false }).sort({ createdAt: -1 });
+    const orders = await orderModel.find({ userId, isDeleted: false, isDeletedByUser: false }).sort({ createdAt: -1 });
     return orders;
 }
 
@@ -437,6 +437,31 @@ const deleteOrder = async (_id: string) => {
     return result.deletedOrder;
 }
 
+const softDeleteOrderByUser = async (_id: string, userId: string) => {
+    if (!_id || !userId) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
+
+    const session = await mongoose.startSession();
+
+    const result = await executeTransaction(session, async () => {
+        const existingOrder = await orderModel.findOne({ _id, isDeleted: false, isDeletedByUser: false }).session(session);
+        if (!existingOrder) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
+
+        if (existingOrder.userId?.toString() !== userId) {
+            throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND); // Ownership check
+        }
+
+        const deletedOrder = await orderModel.findByIdAndUpdate(
+            _id,
+            { isDeletedByUser: true },
+            { returnDocument: 'after', session }
+        );
+        return deletedOrder;
+    });
+
+    session.endSession();
+    return result;
+}
+
 const cancelOrder = async (_id: string, isAdminUser: boolean = false, userId?: string, uuid?: string, abandon: boolean = false) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
 
@@ -521,6 +546,7 @@ export default {
     updateOrder,
     deleteOrder,
     cancelOrder,
+    softDeleteOrderByUser,
     updateStatus,
     bulkUpdateStatus
 }

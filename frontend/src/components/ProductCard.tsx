@@ -1,5 +1,5 @@
 import { Star, StarHalf } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import './ProductCard.css';
 
 interface ProductCardProps {
@@ -22,6 +22,7 @@ const ProductCard = ({
   originalPrice,
   discountPercentage
 }: ProductCardProps) => {
+  const navigate = useNavigate();
 
   const primaryImg = productImages?.find(img => img.isPrimary)?.url || 
                      productImages?.[0]?.url || 
@@ -42,25 +43,44 @@ const ProductCard = ({
   };
 
   return (
-    <Link to={`/shop/${_id}`} className="product-card">
-      <div className="product-image-wrapper">
-        <img src={primaryImg} alt={productName} className="product-image" />
-      </div>
-      <div className="product-info">
-        <h3 className="product-name">{productName}</h3>
-        <div className="product-rating flex items-center gap-sm">
-          <div className="stars">
-            {renderStars()}
+    <div className="product-card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <Link to={`/shop/${_id}`} style={{ textDecoration: 'none', color: 'inherit', flex: 1 }}>
+        <div className="product-image-wrapper">
+          <img src={primaryImg} alt={productName} className="product-image" />
+        </div>
+        <div className="product-info">
+          <h3 className="product-name">{productName}</h3>
+          <div className="product-rating flex items-center gap-sm">
+            <div className="stars">
+              {renderStars()}
+            </div>
+            <span className="rating-text">{averageRatings.toFixed(1)}/5</span>
           </div>
-          <span className="rating-text">{averageRatings.toFixed(1)}/5</span>
+          <div className="product-pricing flex items-center gap-sm">
+            <span className="price">{price !== undefined ? `$${price.toFixed(2)}` : '---'}</span>
+            {originalPrice && <span className="original-price">${originalPrice}</span>}
+            {discountPercentage && <span className="discount-badge badge">-{discountPercentage}%</span>}
+          </div>
         </div>
-        <div className="product-pricing flex items-center gap-sm">
-          <span className="price">{price !== undefined ? `$${price.toFixed(2)}` : '---'}</span>
-          {originalPrice && <span className="original-price">${originalPrice}</span>}
-          {discountPercentage && <span className="discount-badge badge">-{discountPercentage}%</span>}
-        </div>
+      </Link>
+      
+      <div className="product-card-actions" style={{ display: 'flex', gap: '8px', padding: '0 16px 16px 16px' }}>
+        <button 
+          className="btn btn-outline" 
+          style={{ flex: 1, padding: '8px 0', fontSize: '0.875rem' }}
+          onClick={(e) => { e.preventDefault(); navigate(`/shop/${_id}`); }}
+        >
+          Add to Cart
+        </button>
+        <button 
+          className="btn btn-primary" 
+          style={{ flex: 1, padding: '8px 0', fontSize: '0.875rem' }}
+          onClick={(e) => { e.preventDefault(); navigate(`/shop/${_id}`); }}
+        >
+          Buy Now
+        </button>
       </div>
-    </Link>
+    </div>
   );
 };
 

@@ -25,6 +25,9 @@ const Checkout = () => {
   const [couponApplied, setCouponApplied] = useState(false);
   const [couponDetails, setCouponDetails] = useState<{ code: string; type: string; discount: number } | null>(null);
   const [redirectingToStripe, setRedirectingToStripe] = useState(false);
+  const [guestAddress, setGuestAddress] = useState({
+    userName: '', email: '', phone: '', street: '', city: '', state: '', country: '', zipcode: ''
+  });
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -60,17 +63,6 @@ const Checkout = () => {
       <div className="checkout-loading-container">
         <Loader2 size={32} className="spinner" />
         <p style={{ marginTop: 12, color: 'var(--color-gray-500)' }}>Loading checkout...</p>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="checkout-empty-state">
-        <div className="checkout-empty-icon"><ShieldCheck size={48} /></div>
-        <h2>Please log in</h2>
-        <p>You must be logged in to proceed to checkout.</p>
-        <Link to="/auth/login" className="btn btn-primary">Log In</Link>
       </div>
     );
   }
@@ -124,29 +116,40 @@ const Checkout = () => {
   };
 
   const handleCheckout = async () => {
-    if (addresses.length > 0 && !selectedAddressId) {
+    if (user && addresses.length > 0 && !selectedAddressId) {
       toast.error("Please select a shipping address.");
       return;
     }
-    setCheckoutLoading(true);
-    try {
+    
+    let shippingAddressData;
+    
+    if (user && addresses.length > 0) {
       const selectedAddr = addresses.find((a: any) => a._id === selectedAddressId);
       if (!selectedAddr) {
         toast.error("Please add a shipping address in your profile first.");
-        setCheckoutLoading(false);
         return;
       }
-      
+      shippingAddressData = {
+        userName: user.userName,
+        phone: selectedAddr.phone || (user as any).phoneNumber || "0000000000",
+        street: selectedAddr.street,
+        city: selectedAddr.city,
+        state: selectedAddr.state,
+        country: selectedAddr.country,
+        zipcode: selectedAddr.zipcode
+      };
+    } else {
+      if (!guestAddress.userName || !guestAddress.phone || !guestAddress.street || !guestAddress.city || !guestAddress.country) {
+        toast.error("Please fill in all required shipping details.");
+        return;
+      }
+      shippingAddressData = guestAddress;
+    }
+
+    setCheckoutLoading(true);
+    try {
       const orderPayload = {
-        shippingAddress: {
-          userName: user.userName,
-          phone: selectedAddr.phone || (user as any).phoneNumber || "0000000000",
-          street: selectedAddr.street,
-          city: selectedAddr.city,
-          state: selectedAddr.state,
-          country: selectedAddr.country,
-          zipcode: selectedAddr.zipcode
-        },
+        shippingAddress: shippingAddressData,
         paymentMethod: paymentMethod,
         couponCode: couponApplied ? couponCode : undefined,
         idempotencyKey: crypto.randomUUID()
@@ -185,7 +188,7 @@ const Checkout = () => {
         <div className="checkout-details">
           <div className="checkout-section">
             <h2 className="checkout-section-title">1. Shipping Address</h2>
-            {addresses.length > 0 ? (
+            {user && addresses.length > 0 ? (
               <div className="checkout-address-grid">
                 {addresses.map((a: any) => (
                   <div 
@@ -201,9 +204,42 @@ const Checkout = () => {
                 ))}
               </div>
             ) : (
-              <div className="checkout-no-address">
-                <p>You don't have any saved shipping addresses.</p>
-                <Link to="/profile/addresses" className="btn btn-outline">Add Address</Link>
+              <div className="checkout-guest-form">
+                {!user && <p style={{ marginBottom: '16px', color: 'var(--color-gray-600)' }}>You are checking out as a guest. <Link to="/auth/login" style={{ color: 'var(--color-primary)' }}>Log in</Link> for faster checkout.</p>}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                  <div className="input-group">
+                    <label className="label">Full Name *</label>
+                    <input className="input" type="text" value={guestAddress.userName} onChange={e => setGuestAddress({...guestAddress, userName: e.target.value})} />
+                  </div>
+                  <div className="input-group">
+                    <label className="label">Email Address *</label>
+                    <input className="input" type="email" value={guestAddress.email} onChange={e => setGuestAddress({...guestAddress, email: e.target.value})} />
+                  </div>
+                  <div className="input-group">
+                    <label className="label">Phone Number *</label>
+                    <input className="input" type="tel" value={guestAddress.phone} onChange={e => setGuestAddress({...guestAddress, phone: e.target.value})} />
+                  </div>
+                  <div className="input-group">
+                    <label className="label">Street Address *</label>
+                    <input className="input" type="text" value={guestAddress.street} onChange={e => setGuestAddress({...guestAddress, street: e.target.value})} />
+                  </div>
+                  <div className="input-group">
+                    <label className="label">City *</label>
+                    <input className="input" type="text" value={guestAddress.city} onChange={e => setGuestAddress({...guestAddress, city: e.target.value})} />
+                  </div>
+                  <div className="input-group">
+                    <label className="label">State/Province</label>
+                    <input className="input" type="text" value={guestAddress.state} onChange={e => setGuestAddress({...guestAddress, state: e.target.value})} />
+                  </div>
+                  <div className="input-group">
+                    <label className="label">Country *</label>
+                    <input className="input" type="text" value={guestAddress.country} onChange={e => setGuestAddress({...guestAddress, country: e.target.value})} />
+                  </div>
+                  <div className="input-group">
+                    <label className="label">Zip/Postal Code</label>
+                    <input className="input" type="text" value={guestAddress.zipcode} onChange={e => setGuestAddress({...guestAddress, zipcode: e.target.value})} />
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -334,7 +370,7 @@ const Checkout = () => {
           <button
             className="btn btn-primary checkout-pay-btn"
             onClick={handleCheckout}
-            disabled={checkoutLoading || redirectingToStripe || (!selectedAddressId && !!user)}
+            disabled={checkoutLoading || redirectingToStripe || (user && addresses.length > 0 && !selectedAddressId)}
           >
             {redirectingToStripe ? (
               <><Loader2 size={18} className="spinner" /> Redirecting to Stripe...</>

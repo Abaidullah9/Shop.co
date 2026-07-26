@@ -50,8 +50,13 @@ export const setTokenCookies = (res: Response, accessToken: string, refreshToken
 }
 
 export const clearTokenCookies = (res: Response) => {
-    res.clearCookie("accessToken");
-    res.clearCookie("refreshToken");
+    const options = {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: process.env.NODE_ENV === "production" ? "none" : "strict",
+    } as const;
+    res.clearCookie("accessToken", options);
+    res.clearCookie("refreshToken", options);
 }
 
 export default {

@@ -596,3 +596,37 @@ HOME PAGE - Premium Storefront Styles
     gap: 8px;
   }
 }
+
+/* ---- Carousel Grid ---- */
+.carousel-grid {
+  display: flex;
+  gap: 24px;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 16px;
+  scrollbar-width: none; 
+}
+.carousel-grid::-webkit-scrollbar {
+  display: none;
+}
+.carousel-grid > * {
+  flex: 0 0 calc(25% - 18px); /* 4 items on desktop */
+  scroll-snap-align: start;
+}
+@media (max-width: 1024px) {
+  .carousel-grid > * {
+    flex: 0 0 calc(33.333% - 16px);
+  }
+}
+@media (max-width: 768px) {
+  .carousel-grid > * {
+    flex: 0 0 calc(50% - 12px);
+  }
+}
+@media (max-width: 480px) {
+  .carousel-grid > * {
+    flex: 0 0 calc(100% - 24px); /* Show one slightly peeking out, or just 100% */
+  }
+}

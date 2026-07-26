@@ -13,17 +13,18 @@ const Orders = () => {
   const [submittingReview, setSubmittingReview] = useState(false);
   const navigate = useNavigate();
 
+  const fetchOrders = async () => {
+    try {
+      const res = await api.get('/orders/my-orders');
+      setOrders(res.data.data);
+    } catch (error) {
+      console.error('Failed to fetch orders', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const fetchOrders = async () => {
-      try {
-        const res = await api.get('/orders/my-orders');
-        setOrders(res.data.data);
-      } catch (error) {
-        console.error('Failed to fetch orders', error);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchOrders();
   }, []);
 
@@ -44,6 +45,34 @@ const Orders = () => {
       toast.error(err.response?.data?.message || 'Failed to submit review');
     } finally {
       setSubmittingReview(false);
+    }
+  };
+
+  const handleCancelOrder = async (orderId: string) => {
+    if (!window.confirm("Are you sure you want to cancel this order?")) return;
+    try {
+      await api.patch(`/orders/${orderId}/cancel`);
+      toast.success("Order cancelled successfully");
+      fetchOrders();
+      if (selectedOrder?._id === orderId) {
+        setSelectedOrder((prev: any) => ({ ...prev, orderStatus: 'cancelled' }));
+      }
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to cancel order');
+    }
+  };
+
+  const handleDeleteOrder = async (orderId: string) => {
+    if (!window.confirm("Are you sure you want to remove this order from your history?")) return;
+    try {
+      await api.patch(`/orders/${orderId}/soft-delete`);
+      toast.success("Order removed from history");
+      setOrders(orders.filter(o => o._id !== orderId));
+      if (selectedOrder?._id === orderId) {
+        setSelectedOrder(null);
+      }
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to remove order');
     }
   };
 
@@ -115,6 +144,16 @@ const Orders = () => {
                       <Star size={14} /> Write Review
                     </button>
                   )}
+                  {['pending', 'processing'].includes(order.orderStatus.toLowerCase()) && (
+                    <button className="btn btn-outline" style={{ padding: '10px 20px', fontSize: '0.9rem', color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
+                      onClick={() => handleCancelOrder(order._id)}>
+                      Cancel
+                    </button>
+                  )}
+                  <button className="btn btn-outline" style={{ padding: '10px 20px', fontSize: '0.9rem', color: 'var(--color-danger)' }}
+                    onClick={() => handleDeleteOrder(order._id)}>
+                    <X size={14} /> Delete
+                  </button>
                   <button className="btn btn-primary" style={{ padding: '10px 20px', fontSize: '0.9rem' }}
                     onClick={() => setSelectedOrder(order)}>
                     <Eye size={14} /> View Details
