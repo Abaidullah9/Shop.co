@@ -5,3 +5,17 @@ build/
 .DS_Store
 uploads/
 *.log
+
+# Compiled TypeScript output (src/**/*.js, *.d.ts, *.js.map)
+src/**/*.js
+src/**/*.js.map
+src/**/*.d.ts
+src/**/*.d.ts.map
+tests/**/*.js
+tests/**/*.js.map
+tests/**/*.d.ts
+tests/**/*.d.ts.map
+shared/**/*.js
+shared/**/*.js.map
+shared/**/*.d.ts
+shared/**/*.d.ts.map
