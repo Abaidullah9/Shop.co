@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 
 const AdminOrders = () => {
   const [orders, setOrders] = useState<any[]>([]);
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -73,9 +74,14 @@ const AdminOrders = () => {
   };
 
   return (
-    <div className="admin-orders">
-      <div className="flex justify-between items-center" style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Order Fulfillment Hub</h1>
+    <div className="admin-orders" style={{ position: 'relative' }}>
+      <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+        <div className="flex items-center gap-md">
+          <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+            ← Back
+          </button>
+          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Order Fulfillment Hub</h1>
+        </div>
 
         <div className="flex gap-sm items-center">
           <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--color-gray-600)', whiteSpace: 'nowrap' }}>Filter by:</span>

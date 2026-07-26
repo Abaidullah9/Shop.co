@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { Plus, Trash2 } from 'lucide-react';
+import { useNavigate, useParams, Link } from 'react-router-dom';
+import { Plus, Trash2, ArrowLeft } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 
 const AdminProductVariants = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -74,18 +75,18 @@ const AdminProductVariants = () => {
   if (!product) return <div>Product not found</div>;
 
   return (
-    <div className="admin-variants">
-      <div className="breadcrumb" style={{ marginBottom: '16px' }}>
-        <Link to="/admin/products" style={{ color: 'var(--color-gray-500)' }}>&larr; Back to Products</Link>
+    <div className="admin-variants" style={{ position: 'relative' }}>
+      <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+        <div className="flex items-center gap-md">
+          <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+            ← Back
+          </button>
+          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Variants for {productName}</h1>
+        </div>
       </div>
-
-      <h1 style={{ fontSize: '1.5rem', marginBottom: '24px' }}>
-        Manage Variants: {product.productName}
-      </h1>
-
-      <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         {/* Existing Variants Table */}
-        <div className="admin-table-wrapper" style={{ flex: 2 }}>
+        <div className="admin-table-wrapper" style={{ flex: 2, minWidth: '300px' }}>
           <table className="admin-table">
             <thead>
               <tr>

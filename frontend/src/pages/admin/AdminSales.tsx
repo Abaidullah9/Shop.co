@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Percent } from 'lucide-react';
+import { Plus, Edit, Trash2, Percent } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 
 const AdminSales = () => {
   const [sales, setSales] = useState<any[]>([]);
+  const navigate = useNavigate();
   const [error, setError] = useState('');
 
   const [newSale, setNewSale] = useState<{
@@ -104,13 +106,20 @@ const AdminSales = () => {
   const formatDate = (d: string) => new Date(d).toLocaleDateString();
 
   return (
-    <div className="admin-sales">
-      <h1 style={{ fontSize: '1.5rem', marginBottom: '24px' }}>Sales & Promotions</h1>
+    <div className="admin-sales" style={{ position: 'relative' }}>
+      <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+        <div className="flex items-center gap-md">
+          <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+            ← Back
+          </button>
+          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Sales & Promotions</h1>
+        </div>
+      </div>
       {error && <div style={{ padding: '16px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '24px' }}>{error}</div>}
 
-      <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         {/* Sales List */}
-        <div className="admin-table-wrapper" style={{ flex: 2 }}>
+        <div className="admin-table-wrapper" style={{ flex: 2, minWidth: '300px' }}>
           <table className="admin-table">
             <thead>
               <tr>

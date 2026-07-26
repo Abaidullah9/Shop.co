@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Package, User, MapPin, CreditCard } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 
 const AdminOrderDetails = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -45,11 +46,11 @@ const AdminOrderDetails = () => {
 
   return (
     <div className="admin-order-details">
-      <div className="flex items-center gap-md" style={{ marginBottom: '24px' }}>
-        <Link to="/admin/orders" className="btn btn-outline" style={{ padding: '8px' }}>
-          <ArrowLeft size={20} />
-        </Link>
-        <h1 style={{ fontSize: '1.5rem' }}>Order #{order._id.substring(order._id.length - 8).toUpperCase()}</h1>
+      <div className="flex items-center gap-md" style={{ marginBottom: '24px', flexWrap: 'wrap' }}>
+        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+          ← Back
+        </button>
+        <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Order #{order._id.substring(order._id.length - 8).toUpperCase()}</h1>
         <select
           value={order.orderStatus}
           onChange={(e) => handleStatusChange(e.target.value)}

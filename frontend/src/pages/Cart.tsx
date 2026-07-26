@@ -31,8 +31,8 @@ const Cart = () => {
   return (
     <div className="container cart-page">
       <div className="flex items-center gap-md" style={{ marginBottom: '24px' }}>
-        <button className="btn btn-outline hide-desktop" style={{ padding: '8px 12px', minHeight: 'auto', borderRadius: '8px' }} onClick={() => navigate(-1)} aria-label="Go back">
-          ←
+        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+          ← Back
         </button>
         <h1 className="cart-title" style={{ margin: 0 }}>Your cart</h1>
       </div>

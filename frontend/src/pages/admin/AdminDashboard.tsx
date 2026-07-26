@@ -239,7 +239,7 @@ const AdminDashboard = () => {
       {/* Header */}
       <div className="flex justify-between items-center flex-wrap" style={{ gap: '12px', marginBottom: '28px' }}>
         <div className="flex items-center gap-md">
-          <button className="btn btn-outline hide-desktop" style={{ padding: '8px 12px', minHeight: 'auto', borderRadius: '8px', alignSelf: 'flex-start' }} onClick={() => navigate(-1)}>
+          <button className="btn-back hide-desktop" style={{ alignSelf: 'flex-start' }} onClick={() => navigate(-1)}>
             ← Back
           </button>
           <div>

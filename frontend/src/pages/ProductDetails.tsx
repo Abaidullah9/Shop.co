@@ -204,8 +204,8 @@ const ProductDetails = () => {
         <meta name="description" content={product.productDescription || 'View this amazing product.'} />
       </Helmet>
       <div className="breadcrumb flex items-center gap-sm">
-        <button className="btn btn-outline hide-desktop" style={{ padding: '4px 8px', minHeight: 'auto', borderRadius: '8px', marginRight: '8px' }} onClick={() => navigate(-1)} aria-label="Go back">
-          ←
+        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+          ← Back
         </button>
         <Link to="/">Home</Link> &gt; <Link to="/shop">Shop</Link> &gt; {product.categoryId?.categoryName || 'Category'} &gt; <b>{product.productName}</b>
       </div>

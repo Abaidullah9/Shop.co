@@ -50,7 +50,7 @@ const Orders = () => {
   if (loading) return (
     <div className="container user-orders" style={{ paddingTop: '24px' }}>
       <div className="page-header flex items-center gap-md">
-        <button className="btn btn-outline" style={{ padding: '8px 12px', minHeight: 'auto', borderRadius: '8px' }} onClick={() => navigate(-1)}>
+        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
           ← Back
         </button>
         <h2 style={{ margin: 0 }}>Order History</h2>
@@ -65,7 +65,7 @@ const Orders = () => {
   return (
     <div className="container user-orders animate-slide-up" style={{ paddingTop: '24px', paddingBottom: '40px' }}>
       <div className="page-header flex items-center gap-md">
-        <button className="btn btn-outline" style={{ padding: '8px 12px', minHeight: 'auto', borderRadius: '8px' }} onClick={() => navigate(-1)}>
+        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
           ← Back
         </button>
         <h2 style={{ margin: 0 }}>Order History</h2>

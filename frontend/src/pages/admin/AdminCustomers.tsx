@@ -73,7 +73,7 @@ const AdminCustomers = () => {
     <div className="admin-customers" style={{ position: 'relative' }}>
       <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
         <div className="flex items-center gap-md">
-          <button className="btn btn-outline hide-desktop" style={{ padding: '8px 12px', minHeight: 'auto', borderRadius: '8px' }} onClick={() => navigate(-1)}>
+          <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
             ← Back
           </button>
           <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Customer List</h1>

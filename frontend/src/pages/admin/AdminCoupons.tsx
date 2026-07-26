@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
 
 const AdminCoupons = () => {
+  const navigate = useNavigate();
   const [coupons, setCoupons] = useState<any[]>([]);
   const [error, setError] = useState('');
 
@@ -69,13 +71,21 @@ const AdminCoupons = () => {
   };
 
   return (
-    <div className="admin-coupons">
-      <h1 style={{ fontSize: '1.5rem', marginBottom: '24px' }}>Coupon Manager</h1>
+    <div className="admin-coupons" style={{ position: 'relative' }}>
+      <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+        <div className="flex items-center gap-md">
+          <button className="btn-back" onClick={() => navigate(-1)}>
+            ← Back
+          </button>
+          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Coupon Manager</h1>
+        </div>
+      </div>
+      
       {error && <div style={{ padding: '16px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '24px' }}>{error}</div>}
 
-      <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         {/* Existing Coupons Table */}
-        <div className="admin-table-wrapper" style={{ flex: 2 }}>
+        <div className="admin-table-wrapper" style={{ flex: 2, minWidth: '300px' }}>
           <table className="admin-table">
             <thead>
               <tr>
