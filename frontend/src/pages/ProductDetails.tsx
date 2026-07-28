@@ -8,7 +8,6 @@ import { toast } from 'react-hot-toast';
 import api from '../services/api';
 import './ProductDetails.css';
 import SizeChartModal from '../components/SizeChartModal';
-import BuyNowModal from '../components/BuyNowModal';
 
 const ProductDetails = () => {
   const { id } = useParams<{ id: string }>();
@@ -22,8 +21,6 @@ const ProductDetails = () => {
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState<string>('');
-  const [isBuyNowModalOpen, setIsBuyNowModalOpen] = useState(false);
-  
   const { addToCart } = useCart();
   const { user } = useAuth();
   const [addingToCart, setAddingToCart] = useState(false);
@@ -340,14 +337,6 @@ const ProductDetails = () => {
             <button className="add-cart-btn" style={{ flex: 1 }} onClick={handleAddToCart} disabled={isButtonDisabled}>
               {buttonText}
             </button>
-            <button 
-              className="btn btn-primary" 
-              style={{ flex: 1, padding: '16px 32px', borderRadius: '62px', fontSize: '1rem', fontWeight: 500 }} 
-              onClick={() => setIsBuyNowModalOpen(true)} 
-              disabled={!currentVariant || stock <= 0}
-            >
-              Buy Now
-            </button>
           </div>
         </div>
       </div>
@@ -478,14 +467,6 @@ const ProductDetails = () => {
         isOpen={showSizeGuide}
         onClose={() => setShowSizeGuide(false)}
       />
-
-      {isBuyNowModalOpen && currentVariant && (
-        <BuyNowModal 
-          productId={id!} 
-          isOpen={isBuyNowModalOpen} 
-          onClose={() => setIsBuyNowModalOpen(false)} 
-        />
-      )}
     </div>
   );
 };
