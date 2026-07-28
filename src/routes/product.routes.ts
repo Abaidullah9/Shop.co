@@ -14,7 +14,7 @@ router.get("/new-arrivals", productController.getNewArrivals);
 router.get("/top-selling", productController.getTopSelling);
 router.get("/related/:categoryId/:currentProductId", productController.getRelatedProducts);
 router.get("/:_id", attachUser, productController.getProductById);
-router.put("/:_id", isAuthenticated, isAdmin, validateResource(updateProductSchema), productController.updateProduct);
+router.put("/:_id", isAuthenticated, isAdmin, upload.array("images", 5), validateResource(updateProductSchema), productController.updateProduct);
 router.delete("/:_id", isAuthenticated, isAdmin, productController.deleteProduct);
 router.patch("/:_id/status", isAuthenticated, isAdmin, validateResource(updateStatusSchema), productController.updateStatus);
 

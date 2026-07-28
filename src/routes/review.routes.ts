@@ -11,6 +11,8 @@ router.get("/", reviewController.getAllReview);
 router.get("/reviewsbyproduct/:productId", reviewController.getReviewsByProduct);
 router.get("/:_id", reviewController.getReviewById);
 router.put("/:_id", attachUser, validateResource(updateReviewSchema), reviewController.updateReview);
+// Admin delete must come BEFORE generic :_id route so Express matches /admin/:id first
+router.delete("/admin/:_id", isAuthenticated, isAdmin, reviewController.adminDeleteReview);
 router.delete("/:_id", attachUser, reviewController.deleteReview);
 
 export default router;

@@ -26,6 +26,11 @@ const ForgotPassword = () => {
 
   return (
     <div className="container" style={{ padding: '80px 0', maxWidth: '400px', margin: '0 auto' }}>
+      <div style={{ marginBottom: '16px' }}>
+        <Link to="/" style={{ color: 'var(--color-gray-500)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          ← Back to Store
+        </Link>
+      </div>
       <h1 style={{ fontSize: '2rem', marginBottom: '8px', textAlign: 'center' }}>Forgot Password</h1>
       <p style={{ color: 'var(--color-gray-500)', marginBottom: '32px', textAlign: 'center' }}>
         Enter your email to receive a password reset link.

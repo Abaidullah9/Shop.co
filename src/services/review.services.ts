@@ -37,7 +37,10 @@ const addReview = async (reviewData: CreateReviewDto) => {
 }
 
 const getAllReview = async () => {
-    const allReviews = await reviewModel.find().select("-guestUuid");
+    const allReviews = await reviewModel.find()
+        .populate("productId", "productName")
+        .populate("userId", "userName userEmail")
+        .select("-guestUuid");
     return allReviews;  
 }
 
@@ -69,17 +72,19 @@ const updateReview = async (_id: string, userId: string, updateData: Partial<Cre
     return existingReview;
 }
 
-const deleteReview = async (_id: string, userId?: string, guestUuid?: string) => {
+const deleteReview = async (_id: string, userId?: string, guestUuid?: string, isAdmin: boolean = false) => {
     if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
     
     const existingReview = await reviewModel.findById(_id);
     if (!existingReview) throw new AppError(MESSAGES.REVIEW_NOT_FOUND, StatusCode.NOT_FOUND);
 
-    const isOwner = (userId && existingReview.userId?.toString() === userId) ||
-                    (guestUuid && existingReview.guestUuid === guestUuid);
-
-    if (!isOwner) {
-        throw new AppError(MESSAGES.UNAUTHORIZED_DELETE_REVIEW, StatusCode.BAD_REQUEST);
+    // Admins can delete any review; regular users can only delete their own
+    if (!isAdmin) {
+        const isOwner = (userId && existingReview.userId?.toString() === userId) ||
+                        (guestUuid && existingReview.guestUuid === guestUuid);
+        if (!isOwner) {
+            throw new AppError(MESSAGES.UNAUTHORIZED_DELETE_REVIEW, StatusCode.BAD_REQUEST);
+        }
     }
     
     const deletedReview = await reviewModel.findByIdAndDelete(_id);

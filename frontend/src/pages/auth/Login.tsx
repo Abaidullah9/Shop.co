@@ -61,6 +61,11 @@ const Login = () => {
 
   return (
     <div className="auth-page container">
+      <div style={{ marginBottom: '16px' }}>
+        <Link to="/" style={{ color: 'var(--color-gray-500)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          ← Back to Store
+        </Link>
+      </div>
       <div className="auth-card">
         <h2 className="auth-title">Log in to SHOP.CO</h2>
         

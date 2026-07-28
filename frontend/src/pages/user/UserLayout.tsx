@@ -1,6 +1,6 @@
 import { Outlet, Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { User, PackageOpen, MapPin, LogOut } from 'lucide-react';
+import { User, PackageOpen, MapPin, LogOut, ShoppingBag } from 'lucide-react';
 import './User.css';
 
 const UserLayout = () => {
@@ -52,6 +52,9 @@ const UserLayout = () => {
               <PackageOpen size={18} /> Admin Dashboard
             </Link>
           )}
+          <Link to="/shop" className="user-nav-item">
+            <ShoppingBag size={18} /> Continue Shopping
+          </Link>
           <button className="user-nav-item logout-btn" onClick={logout}>
             <LogOut size={18} /> Logout
           </button>

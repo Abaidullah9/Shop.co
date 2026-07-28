@@ -82,9 +82,58 @@ const getTopSelling = catchAsync(async (req: Request, res: Response) => {
 
 const updateProduct = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    const updateData = req.body;
-    const updatedProduct = await productServices.updateProduct(_id as string, updateData);
-    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.PRODUCT_UPDATED_SUCCESSFULLY, data: updatedProduct });
+    const updateData: any = { ...req.body };
+    let uploadedImages: { url: string, public_id: string }[] = [];
+
+    // If existingImages is sent as a string (from FormData), parse it
+    if (typeof updateData.existingImages === 'string') {
+        try {
+            updateData.existingImages = JSON.parse(updateData.existingImages);
+        } catch {
+            delete updateData.existingImages;
+        }
+    }
+
+    // Determine which images to keep (those in existingImages)
+    const imagesToKeep = updateData.existingImages || [];
+    delete updateData.existingImages;
+
+    // Upload new images if provided
+    if (req.files && Array.isArray(req.files) && req.files.length > 0) {
+        const uploadPromises = req.files.map(file => uploadImageToCloudinary(file.buffer, "ecommerce/products"));
+        uploadedImages = await Promise.all(uploadPromises);
+        
+        // Combine kept images with new ones
+        const newImages = uploadedImages.map((img, index) => ({
+            url: img.url,
+            isPrimary: false
+        }));
+        
+        imagesToKeep.push(...newImages);
+    }
+
+    // Ensure at least one image is primary
+    if (imagesToKeep.length > 0) {
+        const hasPrimary = imagesToKeep.some((img: any) => img.isPrimary);
+        if (!hasPrimary) {
+            imagesToKeep[0].isPrimary = true;
+        }
+    }
+
+    updateData.productImages = imagesToKeep;
+    
+    try {
+        const updatedProduct = await productServices.updateProduct(_id as string, updateData);
+        res.status(StatusCode.OK).json({ success: true, message: MESSAGES.PRODUCT_UPDATED_SUCCESSFULLY, data: updatedProduct });
+    } catch (error) {
+        // Clean up uploaded images if DB update fails
+        if (uploadedImages.length > 0) {
+            for (const img of uploadedImages) {
+                await deleteImageFromCloudinary(img.public_id).catch(() => {});
+            }
+        }
+        throw error;
+    }
 });
 
 const deleteProduct = catchAsync(async (req: Request, res: Response) => {

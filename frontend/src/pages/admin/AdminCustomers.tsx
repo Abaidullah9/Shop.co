@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
-import { Trash2, Edit, X, Save, ShoppingBag, Copy, Shield, User } from 'lucide-react';
+import { Trash2, Edit, X, Save, ShoppingBag, Copy, Shield, User, RefreshCw } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../../services/api';
 
@@ -17,6 +17,9 @@ const AdminCustomers = () => {
   const [editingCustomer, setEditingCustomer] = useState<any>(null);
   const [editName, setEditName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [roles, setRoles] = useState<any[]>([]);
+  const [roleChangeId, setRoleChangeId] = useState<string | null>(null);
+  const [selectedRole, setSelectedRole] = useState('');
   const limit = 10;
 
   const fetchCustomers = useCallback(async () => {
@@ -36,6 +39,8 @@ const AdminCustomers = () => {
 
   useEffect(() => {
     fetchCustomers();
+    // Fetch roles for role changer
+    api.get('/roles').then(res => setRoles(res.data.data || [])).catch(() => {});
   }, [fetchCustomers]);
 
   const handleDelete = async (id: string) => {
@@ -112,6 +117,7 @@ const AdminCustomers = () => {
               <th>Name</th>
               <th>Email</th>
               <th>Phone (Shipping)</th>
+              <th>Role</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -147,6 +153,20 @@ const AdminCustomers = () => {
                   </div>
                 </td>
                 <td>{c.phoneNumber || 'N/A'}</td>
+                <td>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '0.8rem', padding: '2px 8px', borderRadius: '4px', background: roleName === 'Admin' ? '#ede9fe' : '#dbeafe', color: roleName === 'Admin' ? '#7c3aed' : '#2563eb' }}>
+                      {roleName}
+                    </span>
+                    <button
+                      onClick={() => { setRoleChangeId(c._id); setSelectedRole(c.userRole?._id || ''); }}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: '#9ca3af' }}
+                      title="Change role"
+                    >
+                      <RefreshCw size={14} />
+                    </button>
+                  </div>
+                </td>
                 <td>
                   <button 
                     onClick={async () => {
@@ -193,7 +213,7 @@ const AdminCustomers = () => {
             )})}
             {customers.length === 0 && (
               <tr>
-                <td colSpan={5} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
+                <td colSpan={6} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
                   No customers found.
                 </td>
               </tr>
@@ -221,6 +241,53 @@ const AdminCustomers = () => {
           </div>
         )}
       </div>
+      )}
+
+      {/* Role Change Modal */}
+      {roleChangeId && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <div style={{
+            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '12px',
+            width: '100%', maxWidth: '400px'
+          }}>
+            <div className="flex justify-between items-center" style={{ marginBottom: '16px' }}>
+              <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Change User Role</h2>
+              <button onClick={() => setRoleChangeId(null)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="input-group">
+              <label className="label">New Role</label>
+              <select className="input" value={selectedRole} onChange={e => setSelectedRole(e.target.value)}>
+                <option value="">Select Role</option>
+                {roles.map((role) => (
+                  <option key={role._id} value={role._id}>{role.roleName}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex gap-sm" style={{ marginTop: '24px' }}>
+              <button className="btn btn-primary flex-1" onClick={async () => {
+                if (!selectedRole) { toast.error('Select a role'); return; }
+                try {
+                  await api.put(`/users/${roleChangeId}/role`, { userRole: selectedRole });
+                  toast.success('Role updated');
+                  setRoleChangeId(null);
+                  fetchCustomers();
+                } catch (err) {
+                  console.error(err);
+                  toast.error('Failed to update role');
+                }
+              }}>
+                <Shield size={16} /> Update Role
+              </button>
+              <button className="btn btn-outline flex-1" onClick={() => setRoleChangeId(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {editingCustomer && (

@@ -45,6 +45,7 @@ import AdminCoupons from './pages/admin/AdminCoupons';
 import AdminCustomers from './pages/admin/AdminCustomers';
 import AdminProductVariants from './pages/admin/AdminProductVariants';
 import AdminSales from './pages/admin/AdminSales';
+import AdminReviews from './pages/admin/AdminReviews';
 
 // Wrapper for the storefront layout
 const StorefrontLayout = ({ children }: { children: React.ReactNode }) => (
@@ -107,6 +108,7 @@ function App() {
               <Route path="orders/:id" element={<AdminOrderDetails />} />
               <Route path="coupons" element={<AdminCoupons />} />
               <Route path="sales" element={<AdminSales />} />
+            <Route path="reviews" element={<AdminReviews />} />
             </Route>
 
             {/* Catch-all 404 Route */}

@@ -51,12 +51,19 @@ const deleteReview = catchAsync(async (req: Request, res: Response) => {
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.REVIEW_DELETED_SUCCESSFULLY, data: deletedReview });
 });
 
+const adminDeleteReview = catchAsync(async (req: Request, res: Response) => {
+    const { _id } = req.params;
+    const deletedReview = await reviewServices.deleteReview(_id as string, undefined, undefined, true);
+    res.status(StatusCode.OK).json({ success: true, message: MESSAGES.REVIEW_DELETED_SUCCESSFULLY, data: deletedReview });
+});
+
 export default {
     addReview,
     getAllReview,
     getReviewById,
     getReviewsByProduct,
     updateReview,
-    deleteReview
+    deleteReview,
+    adminDeleteReview
 }
 

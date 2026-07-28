@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, MapPin, Phone } from 'lucide-react';
+import { Plus, Trash2, MapPin, Phone, ArrowLeft } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { useAddress } from '../../context/AddressContext';
 
 const Addresses = () => {
   const { addresses, loading, fetchAddresses } = useAddress();
+  const navigate = useNavigate();
   const [success, setSuccess] = useState('');
 
   const [newAddress, setNewAddress] = useState({
@@ -63,8 +65,11 @@ const Addresses = () => {
         </div>
       )}
 
-      <div className="page-header">
-        <h2>Shipping Addresses</h2>
+      <div className="page-header flex items-center gap-md">
+        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+          <ArrowLeft size={18} /> Back
+        </button>
+        <h2 style={{ margin: 0 }}>Shipping Addresses</h2>
       </div>
 
       <div style={{ display: 'flex', gap: '28px', alignItems: 'flex-start' }}>

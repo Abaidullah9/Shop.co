@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Outlet, Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { LayoutDashboard, Package, Tag, Settings, LogOut, ShoppingCart, Users, Percent, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Package, Tag, Settings, LogOut, ShoppingCart, Users, Percent, Menu, X, Store, MessageSquare } from 'lucide-react';
 import './Admin.css';
 
 const AdminLayout = () => {
@@ -29,6 +29,7 @@ const AdminLayout = () => {
     { to: '/admin/attributes', label: 'Attributes', icon: <Settings size={18} /> },
     { to: '/admin/coupons', label: 'Coupons', icon: <Tag size={18} /> },
     { to: '/admin/sales', label: 'Sales', icon: <Percent size={18} /> },
+    { to: '/admin/reviews', label: 'Reviews', icon: <MessageSquare size={18} /> },
     { to: '/admin/users', label: 'Customers', icon: <Users size={18} /> },
   ];
 
@@ -70,6 +71,10 @@ const AdminLayout = () => {
         </nav>
 
         <div className="admin-sidebar-footer">
+          <Link to="/" className="admin-nav-item" onClick={closeSidebar} style={{ textDecoration: 'none', marginBottom: '8px' }}>
+            <Store size={18} />
+            <span>Visit Storefront</span>
+          </Link>
           <div className="admin-user-info">
             <div className="admin-user-avatar">
               {user.userName?.charAt(0).toUpperCase()}

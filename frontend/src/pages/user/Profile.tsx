@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Shield, Mail, Phone, Calendar, Edit3, Save, X } from 'lucide-react';
+import { Shield, Mail, Phone, Calendar, Edit3, Save, X, ArrowLeft } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 
 const Profile = () => {
   const { user, checkAuth } = useAuth();
+  const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [userName, setUserName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -42,8 +44,11 @@ const Profile = () => {
 
   return (
     <div className="user-profile animate-slide-up">
-      <div className="page-header">
-        <h2>Personal Profile</h2>
+      <div className="page-header flex items-center gap-md">
+        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+          <ArrowLeft size={18} /> Back
+        </button>
+        <h2 style={{ margin: 0 }}>Personal Profile</h2>
       </div>
       
       <div className="profile-card">
