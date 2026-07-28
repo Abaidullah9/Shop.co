@@ -14,6 +14,10 @@ import { exec } from "child_process";
 
 const app = express();
 
+// Trust the reverse proxy (Railway, Render, Heroku, etc.)
+// Required for secure cookies and correct IP detection behind a load balancer
+app.set('trust proxy', 1);
+
 // Security and Rate Limiting
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
