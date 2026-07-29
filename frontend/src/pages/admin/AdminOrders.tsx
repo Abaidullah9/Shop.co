@@ -123,6 +123,7 @@ const AdminOrders = () => {
             <option value="shipped">Shipped</option>
             <option value="delivered">Delivered</option>
             <option value="cancelled">Cancelled</option>
+            <option value="returned">Returned</option>
           </select>
           <input
             type="date"
@@ -158,6 +159,7 @@ const AdminOrders = () => {
               <option value="shipped">Shipped</option>
               <option value="delivered">Delivered</option>
               <option value="cancelled">Cancelled</option>
+              <option value="returned">Returned</option>
             </select>
             <button className="btn btn-primary" style={{ padding: '8px 16px', fontSize: '0.875rem' }} onClick={handleBulkUpdate} disabled={selectedOrders.length === 0 || !toStatus}>
               Apply
