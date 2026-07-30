@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { Trash2 } from 'lucide-react';
 import api from '../../services/api';
 
 const AdminEditProduct = () => {
