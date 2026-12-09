@@ -1,61 +1,61 @@
 import { StatusCode } from "../utils/helper/constants/enum";
 import { AppError } from "../utils/helper/AppError";
 import categoryModel from "../models/category.model";
-import { CreateCategoryDto } from "../utils/dtos/dtos/category.dto";
+import { CreateCategoryDto } from "../utils/dtos/category.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
+import { escapeRegex, validateObjectId } from "../utils/helper/helper.functions";
 
 const addCategory = async (categoryData: CreateCategoryDto) => {
-    const existingCategory = await categoryModel.findOne({ categoryName: { $regex: new RegExp(`^${categoryData.categoryName}$`, 'i') } });
-    if (existingCategory) throw new AppError('Category with this name already exists', StatusCode.BAD_REQUEST);
+    const existingCategory = await categoryModel.findOne({
+        categoryName: { $regex: new RegExp(`^${escapeRegex(categoryData.categoryName)}$`, "i") },
+    });
+    if (existingCategory) throw new AppError("Category with this name already exists", StatusCode.CONFLICT);
 
-    const newCategory = await categoryModel.create(categoryData);
-    return newCategory;
-}
+    return categoryModel.create(categoryData);
+};
 
-const getAllCategory = async (isAdminUser: boolean = false) => {
+const getAllCategory = async (isAdminUser = false) => {
     const query = isAdminUser ? {} : { isActive: true };
-    const allCategories = await categoryModel.find(query);
-    return allCategories;
-}
+    return categoryModel.find(query);
+};
 
-const getCategoryById = async (_id: string, isAdminUser: boolean = false) => {
-    const query: any = { _id };
+const getCategoryById = async (_id: string, isAdminUser = false) => {
+    validateObjectId(_id, "category ID");
+    const query: Record<string, unknown> = { _id };
     if (!isAdminUser) query.isActive = true;
-    const categoryById = await categoryModel.findOne(query);
-    return categoryById;
-}
+    return categoryModel.findOne(query);
+};
 
 const updateCategory = async (_id: string, updateData: Partial<CreateCategoryDto>) => {
-    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    
+    validateObjectId(_id, "category ID");
+
     if (updateData.categoryName) {
-        const existingCategory = await categoryModel.findOne({ 
-            categoryName: { $regex: new RegExp(`^${updateData.categoryName}$`, 'i') }, 
-            _id: { $ne: _id } 
+        const existingCategory = await categoryModel.findOne({
+            categoryName: { $regex: new RegExp(`^${escapeRegex(updateData.categoryName)}$`, "i") },
+            _id: { $ne: _id },
         });
-        if (existingCategory) throw new AppError('Category with this name already exists', StatusCode.BAD_REQUEST);
+        if (existingCategory) throw new AppError("Category with this name already exists", StatusCode.CONFLICT);
     }
 
-    const updatedCategory = await categoryModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
+    const updatedCategory = await categoryModel.findByIdAndUpdate(_id, updateData, {
+        returnDocument: "after",
+        runValidators: true,
+    });
     if (!updatedCategory) throw new AppError(MESSAGES.CATEGORY_NOT_FOUND, StatusCode.NOT_FOUND);
-    
     return updatedCategory;
-}
+};
 
 const deleteCategory = async (_id: string) => {
-    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    
+    validateObjectId(_id, "category ID");
     const deletedCategory = await categoryModel.findByIdAndDelete(_id);
     if (!deletedCategory) throw new AppError(MESSAGES.CATEGORY_NOT_FOUND, StatusCode.NOT_FOUND);
-    
     return deletedCategory;
-}
+};
 
 export default {
     addCategory,
     getAllCategory,
     getCategoryById,
     updateCategory,
-    deleteCategory
-}
-
+    deleteCategory,
+};

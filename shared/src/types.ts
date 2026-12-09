@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════════════
-//  API RESPONSE TYPES
-//  Match the shapes returned by the backend controllers.
+//  API RESPONSE & DOMAIN TYPES
+//  Single source of truth shared between backend and frontend.
 // ═══════════════════════════════════════════════════════════
 
 // ── Generic API Wrapper ──
@@ -23,21 +23,45 @@ export interface PaginatedData<T> {
 }
 
 // ── Enums ──
-export type OrderStatus = "pending" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
+export type OrderStatus =
+  | "pending"
+  | "processing"
+  | "shipped"
+  | "delivered"
+  | "cancelled"
+  | "returned";
 export type PaymentStatus = "pending" | "success" | "failed" | "refunded";
 export type PaymentMethod = "Stripe" | "COD" | "Cash on Delivery";
 export type OrderPaymentStatus = "pending" | "paid" | "refunded";
 export type DiscountType = "percentage" | "fixed";
 export type SaleApplyOn = "product" | "category" | "brand" | "everything";
 
+/** Allowed order status transitions (shared across admin UI and backend). */
+export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  pending: ["processing", "cancelled"],
+  processing: ["shipped", "cancelled"],
+  shipped: ["delivered", "cancelled"],
+  delivered: ["returned"],
+  cancelled: [],
+  returned: [],
+};
+
+// ── Role ──
+export interface Role {
+  _id: string;
+  roleName: string;
+  roleDescription?: string;
+  roleStatus?: boolean;
+}
+
 // ── User ──
 export interface User {
   _id: string;
   userName: string;
   userEmail: string;
-  userRole: string | { _id: string; roleName: string };
+  userRole: string | Role;
   userStatus: boolean;
-  phoneNumber?: string;
+  phoneNumber?: string | null;
   createdAt?: string;
   lastLogin?: string;
 }
@@ -65,7 +89,7 @@ export interface Brand {
 // ── Color ──
 export interface Color {
   _id: string;
-  colorName: string;
+  colorName?: string;
   productColorName?: string;
   hexCode: string;
 }
@@ -75,10 +99,12 @@ export interface Size {
   _id: string;
   sizeName: string;
   displayOrder?: number;
+  isActive?: boolean;
 }
 
 // ── Product Image ──
 export interface ProductImage {
+  _id?: string;
   url: string;
   colorId?: string;
   isPrimary?: boolean;
@@ -88,6 +114,7 @@ export interface ProductImage {
 export interface Product {
   _id: string;
   productName: string;
+  slug?: string;
   productDescription?: string;
   productImages: ProductImage[];
   categoryId: string | Category;
@@ -99,6 +126,7 @@ export interface Product {
   ratingCount?: number;
   reviews?: Review[];
   variants?: ProductVariant[];
+  totalStock?: number;
   isActive?: boolean;
   isNewArrival?: boolean;
   totalSold?: number;
@@ -121,11 +149,13 @@ export interface ProductVariant {
 
 // ── Cart Item ──
 export interface CartItem {
-  productId: string;
-  productVariantStockId: string;
+  productId: string | Product;
+  productVariantStockId: string | ProductVariant;
   productName: string;
   productImage: string;
   variantPrice: number;
+  originalPrice?: number;
+  saleDiscount?: number;
   colorName: string;
   sizeName: string;
   quantityOrderedByUser: number;
@@ -136,21 +166,25 @@ export interface CartItem {
 export interface Cart {
   _id: string;
   userId?: string;
+  uuid?: string;
   guestUuid?: string;
   products: CartItem[];
+  subtotal?: number;
   createdAt?: string;
 }
 
-// ── Shipping Address Input ──
+// ── Shipping Address ──
 export interface ShippingAddress {
   _id?: string;
+  userId?: string;
   userName?: string;
-  phone: string;
+  phone?: string;
   street: string;
   city: string;
-  state: string;
+  state?: string;
   country: string;
-  zipcode: string;
+  zipcode?: string;
+  email?: string;
   isDefault?: boolean;
 }
 
@@ -160,29 +194,38 @@ export interface OrderProduct {
   productVariantStockId: string;
   productName: string;
   productImage: string;
+  originalPrice?: number;
+  saleDiscount?: number;
   variantPrice: number;
   colorName: string;
   sizeName: string;
   quantityOrderedByUser: number;
+  subtotal?: number;
 }
 
 // ── Order ──
 export interface Order {
   _id: string;
-  userId?: string;
+  userId?: string | { _id: string; userName: string; userEmail?: string } | null;
   guestUuid?: string;
   products: OrderProduct[];
   subtotal: number;
+  tax?: number;
+  shippingFee?: number;
+  discountFromSales?: number;
   totalDiscount: number;
   total: number;
   shippingAddress?: ShippingAddress;
   paymentMethod: PaymentMethod;
   paymentStatus: OrderPaymentStatus;
   orderStatus: OrderStatus;
+  adminNote?: string;
   coupon?: {
-    couponId: string;
-    code: string;
-    discount: number;
+    couponId?: string | null;
+    couponCode?: string;
+    couponDiscount?: number;
+    code?: string;
+    discount?: number;
   };
   paymentIntentId?: string;
   isDeleted?: boolean;
@@ -197,6 +240,7 @@ export interface Coupon {
   couponType: DiscountType;
   discount: number;
   minAmount?: number;
+  usageLimit?: number;
   startDate?: string;
   expiryDate?: string;
   isActive: boolean;
@@ -216,7 +260,7 @@ export interface CouponValidationResult {
 export interface Review {
   _id: string;
   productId: string | { _id: string; productName: string };
-  userId?: string | { _id: string; userName: string };
+  userId?: string | { _id: string; userName: string; userEmail?: string };
   rating: number;
   reviewDetail?: string;
   createdAt: string;
@@ -226,12 +270,15 @@ export interface Review {
 export interface Sale {
   _id: string;
   saleName: string;
+  saleDescription?: string;
   discountType: DiscountType;
   discountValue: number;
   applyOn: SaleApplyOn;
   startDate: string;
   endDate: string;
   productIds?: string[];
+  categoryIds?: string[];
+  brandIds?: string[];
   isActive: boolean;
   createdAt?: string;
 }

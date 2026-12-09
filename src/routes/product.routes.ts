@@ -3,7 +3,12 @@ import { isAuthenticated, isAdmin, attachUser } from "../middlewares/auth.middle
 import { upload, csvUpload } from "../middlewares/upload.middleware";
 import productController from "../controllers/product.controller";
 import { validateResource } from "../middlewares/validateResource";
-import { createProductSchema, updateProductSchema, updateStatusSchema } from "../../shared/src/schemas";
+import {
+    createProductSchema,
+    updateProductSchema,
+    updateStatusSchema,
+    objectIdParamSchema,
+} from "../../shared/src/schemas";
 
 const router = Router();
 
@@ -13,9 +18,9 @@ router.get("/", attachUser, productController.getAllProduct);
 router.get("/new-arrivals", productController.getNewArrivals);
 router.get("/top-selling", productController.getTopSelling);
 router.get("/related/:categoryId/:currentProductId", productController.getRelatedProducts);
-router.get("/:_id", attachUser, productController.getProductById);
+router.get("/:_id", attachUser, validateResource(objectIdParamSchema), productController.getProductById);
 router.put("/:_id", isAuthenticated, isAdmin, upload.array("images", 5), validateResource(updateProductSchema), productController.updateProduct);
-router.delete("/:_id", isAuthenticated, isAdmin, productController.deleteProduct);
+router.delete("/:_id", isAuthenticated, isAdmin, validateResource(objectIdParamSchema), productController.deleteProduct);
 router.patch("/:_id/status", isAuthenticated, isAdmin, validateResource(updateStatusSchema), productController.updateStatus);
 
 export default router;

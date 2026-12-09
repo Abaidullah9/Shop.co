@@ -1,7 +1,7 @@
 import { StatusCode } from "../utils/helper/constants/enum";
 import { AppError } from "../utils/helper/AppError";
 import roleModel from "../models/role.model";
-import { CreateRoleDto } from "../utils/dtos/dtos/role.dto";
+import { CreateRoleDto } from "../utils/dtos/role.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
 
 const addRole = async (roleData: CreateRoleDto) => {

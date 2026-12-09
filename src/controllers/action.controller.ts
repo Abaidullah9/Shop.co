@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import catchAsync from "../utils/helper/catchAsync";
-import { CreateActionDto } from "../utils/dtos/dtos/action.dto";
+import { CreateActionDto } from "../utils/dtos/action.dto";
 import actionServices from "../services/action.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";

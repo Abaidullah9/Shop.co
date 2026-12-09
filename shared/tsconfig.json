@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ESNext",
+    "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
@@ -9,8 +9,7 @@
     "declaration": true,
     "outDir": "./dist",
     "rootDir": "./src",
-    "verbatimModuleSyntax": true,
-    "jsx": "react-jsx"
+    "verbatimModuleSyntax": true
   },
   "include": ["src"]
 }

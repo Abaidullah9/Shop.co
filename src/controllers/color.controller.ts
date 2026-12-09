@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import catchAsync from "../utils/helper/catchAsync";
-import { CreateColorDto } from "../utils/dtos/dtos/color.dto";
+import { CreateColorDto } from "../utils/dtos/color.dto";
 import colorServices from "../services/color.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";

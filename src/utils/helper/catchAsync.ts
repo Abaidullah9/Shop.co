@@ -1,8 +1,10 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from "express";
 
-const catchAsync = (fn: Function) => {
+type AsyncRequestHandler = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
+
+const catchAsync = (fn: AsyncRequestHandler): RequestHandler => {
     return (req: Request, res: Response, next: NextFunction) => {
-        fn(req, res, next).catch(next);
+        Promise.resolve(fn(req, res, next)).catch(next);
     };
 };
 

@@ -1,10 +1,9 @@
 import { Request, Response } from "express";
 import catchAsync from "../utils/helper/catchAsync";
-import { CreateBrandDto } from "../utils/dtos/dtos/brand.dto";
+import { CreateBrandDto } from "../utils/dtos/brand.dto";
 import brandServices from "../services/brand.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";
-import roleModel from "../models/role.model";
 
 const addBrand = catchAsync(async (req: Request, res: Response) => {
     const body: CreateBrandDto = req.body;
@@ -13,30 +12,19 @@ const addBrand = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getAllBrand = catchAsync(async (req: Request, res: Response) => {
-    let isAdminUser = false;
-    if (req.user) {
-        const role = await roleModel.findById(req.user.userRole);
-        if (role && role.roleName.toLowerCase() === "admin") isAdminUser = true;
-    }
-    const result = await brandServices.getAllBrand(isAdminUser);
+    const result = await brandServices.getAllBrand(Boolean(req.isAdmin));
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ALL_BRANDS_FETCHED_SUCCESSFULLY, data: result });
 });
 
 const getBrandById = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    let isAdminUser = false;
-    if (req.user) {
-        const role = await roleModel.findById(req.user.userRole);
-        if (role && role.roleName.toLowerCase() === "admin") isAdminUser = true;
-    }
-    const result = await brandServices.getBrandById(_id as string, isAdminUser);
+    const result = await brandServices.getBrandById(_id as string, Boolean(req.isAdmin));
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.BRAND_FETCHED_SUCCESSFULLY, data: result });
 });
 
 const updateBrand = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    const updateData = req.body;
-    const result = await brandServices.updateBrand(_id as string, updateData);
+    const result = await brandServices.updateBrand(_id as string, req.body);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.BRAND_UPDATED_SUCCESSFULLY, data: result });
 });
 
@@ -51,6 +39,5 @@ export default {
     getAllBrand,
     getBrandById,
     updateBrand,
-    deleteBrand
-}
-
+    deleteBrand,
+};

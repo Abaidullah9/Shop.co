@@ -1,136 +1,265 @@
-import "./config/env.config"; // Validate ENV on boot
-import "dotenv/config";
-import connectDB from "./config/db";
+import { env } from "./config/env.config"; // Validate ENV on boot
+import connectDB, { disconnectDB } from "./config/db";
 import express, { NextFunction, Request, Response } from "express";
 import cookieParser from "cookie-parser";
-import { StatusCode } from "./utils/helper/constants/enum";
-import routes from "./routes";
+import mongoose from "mongoose";
 import cors from "cors";
 import helmet from "helmet";
+import hpp from "hpp";
 import mongoSanitize from "express-mongo-sanitize";
-import rateLimit from "express-rate-limit";
 import morgan from "morgan";
-import { exec } from "child_process";
+import multer from "multer";
+import type { Server } from "http";
+import type { ScheduledTask } from "node-cron";
+import { StatusCode } from "./utils/helper/constants/enum";
+import routes from "./routes";
+import { generalApiLimiter } from "./middlewares/rateLimiter";
+import { startAbandonedCheckoutCron } from "./utils/cron/abandonedCheckoutCron";
+import { startKeepAliveCron } from "./utils/cron/keepAliveCron";
+import { AppError } from "./utils/helper/AppError";
+import logger from "./utils/helper/logger";
 
 const app = express();
 
 // Trust the reverse proxy (Railway, Render, Heroku, etc.)
 // Required for secure cookies and correct IP detection behind a load balancer
-app.set('trust proxy', 1);
+app.set("trust proxy", 1);
 
-// Security and Rate Limiting
-const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 500, // limit each IP to 500 requests per windowMs
-    message: 'Too many requests from this IP, please try again after 15 minutes',
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+// 1. Security headers
+app.use(
+    helmet({
+        contentSecurityPolicy: false,
+        crossOriginEmbedderPolicy: false,
+    })
+);
 
-// Disable rate limiter during development to allow testing without being blocked
-if (process.env.NODE_ENV !== 'development') {
-    app.use(limiter);
+// 2. Strict CORS allowlist (never allow wildcard subdomains with credentials: true)
+const buildAllowedOrigins = (): Set<string> => {
+    const origins = new Set<string>([
+        env.FRONTEND_URL,
+        "https://shop-co-rust-phi.vercel.app",
+    ]);
+
+    if (env.ALLOWED_ORIGINS) {
+        for (const origin of env.ALLOWED_ORIGINS.split(",")) {
+            const trimmed = origin.trim();
+            if (trimmed) origins.add(trimmed);
+        }
+    }
+
+    if (env.NODE_ENV !== "production") {
+        origins.add("http://localhost:5173");
+        origins.add("http://localhost:5174");
+        origins.add("http://localhost:3000");
+    }
+
+    return origins;
+};
+
+const allowedOrigins = buildAllowedOrigins();
+
+app.use(
+    cors({
+        origin: (origin, callback) => {
+            if (!origin || allowedOrigins.has(origin)) {
+                callback(null, true);
+            } else {
+                logger.warn(`Blocked CORS request from origin: ${origin}`);
+                callback(new AppError("Not allowed by CORS", StatusCode.FORBIDDEN));
+            }
+        },
+        credentials: true,
+    })
+);
+
+// 3. HTTP request logging
+if (env.NODE_ENV !== "test") {
+    app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 }
 
-// Data sanitization against NoSQL query injection
-// Custom wrapper to avoid Express 5 crash (Cannot set property query of #<IncomingMessage> which has only a getter)
-app.use((req, res, next) => {
-    if (req.body) req.body = mongoSanitize.sanitize(req.body, { replaceWith: '_' });
-    if (req.params) req.params = mongoSanitize.sanitize(req.params, { replaceWith: '_' });
-    if (req.query) mongoSanitize.sanitize(req.query, { replaceWith: '_' }); // Sanitize in-place without re-assigning req.query
+// 4. Body & cookie parsing (must run BEFORE sanitization)
+app.use(
+    express.json({
+        limit: "1mb",
+        verify: (req: Request, _res, buf) => {
+            req.rawBody = buf;
+        },
+    })
+);
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+app.use(cookieParser());
+
+// 5. NoSQL injection sanitization (runs AFTER body parsing; mutates req.query in-place for Express 5)
+app.use((req: Request, _res: Response, next: NextFunction) => {
+    if (req.body && typeof req.body === "object") {
+        req.body = mongoSanitize.sanitize(req.body, { replaceWith: "_" });
+    }
+    if (req.query && typeof req.query === "object") {
+        mongoSanitize.sanitize(req.query as Record<string, unknown>, { replaceWith: "_" });
+    }
     next();
 });
 
-// Logger
-app.use(morgan("dev"));
+// 6. HTTP Parameter Pollution protection
+app.use(
+    hpp({
+        whitelist: ["categoryId", "brandId", "colorId", "sizeId", "sort"],
+    })
+);
 
-const allowedOrigins = [
-    process.env.FRONTEND_URL || 'http://localhost:5173',
-    'https://shop-co-rust-phi.vercel.app', // production frontend — always allowed
-    'http://localhost:5174',
-    'http://localhost:5173',
-    'http://localhost:3000'
-];
-app.use(cors({ 
-    origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
-            callback(null, true);
-        } else {
-            console.warn(`Blocked CORS request from origin: ${origin}`);
-            callback(new Error('Not allowed by CORS'));
-        }
-    }, 
-    credentials: true 
-}));
-
-app.use(helmet({
-    contentSecurityPolicy: false, // Disable for now to avoid breaking React frontend if serving from same origin
-    crossOriginEmbedderPolicy: false,
-}));
-
-app.use(express.json({
-    verify: (req: Request & { rawBody?: Buffer }, res, buf) => {
-        req.rawBody = buf;
-    }
-}));
-app.use(express.urlencoded({ extended: true }));
-
-app.use(cookieParser());
 app.use(express.static("public"));
 
-app.get("/health", (req: Request, res: Response) => {
-    res.status(StatusCode.OK).json({
-        status: "ok",
+// Health check endpoint (includes DB readiness)
+app.get("/health", (_req: Request, res: Response) => {
+    const dbStateMap: Record<number, string> = {
+        0: "disconnected",
+        1: "connected",
+        2: "connecting",
+        3: "disconnecting",
+    };
+    const dbReadyState = mongoose.connection.readyState;
+    const isHealthy = dbReadyState === 1 || env.NODE_ENV === "test";
+
+    res.status(isHealthy ? StatusCode.OK : StatusCode.SERVICE_UNAVAILABLE).json({
+        status: isHealthy ? "ok" : "degraded",
+        database: dbStateMap[dbReadyState] ?? "unknown",
         uptime: process.uptime(),
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
     });
 });
 
-app.get("/api/seed", (req: Request, res: Response) => {
-    exec("npx tsx seed-mens-clothing.ts", (error, stdout, stderr) => {
-        if (error) {
-            res.status(500).json({ success: false, error: error.message, stderr });
-            return;
-        }
-        res.status(200).json({ success: true, message: "Database seeded successfully!", stdout });
-    });
-});
+// API routes with unified rate limiting
+app.use("/api", generalApiLimiter, routes);
 
-app.use("/api", routes);
-
-app.use((req: Request, res: Response, next: NextFunction) => {
+// 404 handler
+app.use((req: Request, res: Response) => {
     res.status(StatusCode.NOT_FOUND).json({
         success: false,
         message: `Route ${req.originalUrl} not found`,
-        data: null
+        data: null,
     });
 });
 
-app.use((err: Error & { statusCode?: number }, req: Request, res: Response, next: NextFunction) => {
-    console.error("Global Error:", err);
-    const statusCode = err.statusCode || StatusCode.INTERNAL_SERVER_ERROR;
+interface ExtendedError extends Error {
+    statusCode?: number;
+    isOperational?: boolean;
+    code?: number | string;
+    path?: string;
+    value?: unknown;
+    keyValue?: Record<string, unknown>;
+    errors?: Record<string, { message: string }>;
+}
+
+// Global error handler
+app.use((err: ExtendedError, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+        return next(err);
+    }
+
+    let statusCode = err.statusCode || StatusCode.INTERNAL_SERVER_ERROR;
+    let message = err.message || "Internal Server Error";
+    let isOperational = Boolean(err.isOperational);
+
+    if (err.name === "CastError") {
+        statusCode = StatusCode.BAD_REQUEST;
+        message = `Invalid ${err.path || "identifier"} format.`;
+        isOperational = true;
+    } else if (err.name === "ValidationError" && err.errors) {
+        statusCode = StatusCode.BAD_REQUEST;
+        message = Object.values(err.errors)
+            .map((e) => e.message)
+            .join(", ");
+        isOperational = true;
+    } else if (err.code === 11000) {
+        statusCode = StatusCode.CONFLICT;
+        const field = err.keyValue ? Object.keys(err.keyValue).join(", ") : "field";
+        message = `Duplicate value for ${field}.`;
+        isOperational = true;
+    } else if (err instanceof multer.MulterError) {
+        statusCode = StatusCode.BAD_REQUEST;
+        message = err.message;
+        isOperational = true;
+    } else if (err.name === "JsonWebTokenError" || err.name === "TokenExpiredError") {
+        statusCode = StatusCode.UNAUTHORIZED;
+        message = "Invalid or expired token. Please log in again.";
+        isOperational = true;
+    }
+
+    if (statusCode >= 500) {
+        logger.error("Unhandled server error:", err);
+        if (env.NODE_ENV === "production" && !isOperational) {
+            message = "Internal Server Error";
+        }
+    } else {
+        logger.warn(`${statusCode} - ${message}`);
+    }
+
     res.status(statusCode).json({
         success: false,
-        message: err.message || "Internal Server Error",
-        data: null
+        message,
+        data: null,
     });
 });
 
-const PORT = process.env.PORT || 5000;
+let server: Server | null = null;
+let cronTask: ScheduledTask | null = null;
+let keepAliveTask: ScheduledTask | null = null;
 
-import { startAbandonedCheckoutCron } from "./utils/cron/abandonedCheckoutCron";
+const gracefulShutdown = async (signal: string) => {
+    logger.info(`${signal} received. Starting graceful shutdown...`);
+
+    if (cronTask) {
+        cronTask.stop();
+        cronTask = null;
+    }
+
+    if (keepAliveTask) {
+        keepAliveTask.stop();
+        keepAliveTask = null;
+    }
+
+    if (server) {
+        await new Promise<void>((resolve) => {
+            server!.close(() => {
+                logger.info("HTTP server closed");
+                resolve();
+            });
+        });
+    }
+
+    await disconnectDB();
+    process.exit(0);
+};
 
 const startServer = async () => {
     await connectDB();
-    startAbandonedCheckoutCron();
+    cronTask = startAbandonedCheckoutCron();
+    keepAliveTask = startKeepAliveCron();
 
-    app.listen(PORT, () => {
-        console.log(`Server running on http://localhost:${PORT}`);
+    server = app.listen(env.PORT, () => {
+        logger.info(`Server running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
     });
 };
 
-if (process.env.NODE_ENV !== 'test') {
-    startServer();
+if (env.NODE_ENV !== "test") {
+    process.on("SIGTERM", () => {
+        void gracefulShutdown("SIGTERM");
+    });
+    process.on("SIGINT", () => {
+        void gracefulShutdown("SIGINT");
+    });
+    process.on("unhandledRejection", (reason) => {
+        logger.error("Unhandled Promise Rejection:", reason);
+    });
+    process.on("uncaughtException", (error) => {
+        logger.error("Uncaught Exception:", error);
+        void gracefulShutdown("uncaughtException");
+    });
+
+    startServer().catch((err) => {
+        logger.error("Fatal error during server startup:", err);
+        process.exit(1);
+    });
 }
 
-export { app };
+export { app, allowedOrigins };

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import catchAsync from "../utils/helper/catchAsync";
-import { CreateRoleDto } from "../utils/dtos/dtos/role.dto";
+import { CreateRoleDto } from "../utils/dtos/role.dto";
 import roleServices from "../services/role.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";
@@ -11,7 +11,7 @@ const addRole = catchAsync(async (req: Request, res: Response) => {
     res.status(StatusCode.CREATED).json({ success: true, message: MESSAGES.ROLE_ADDED_SUCCESSFULLY, data: role });
 });
 
-const getAllRole = catchAsync(async (req: Request, res: Response) => {
+const getAllRole = catchAsync(async (_req: Request, res: Response) => {
     const allRoles = await roleServices.getAllRole();
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ALL_ROLES_FETCHED_SUCCESSFULLY, data: allRoles });
 });
@@ -24,8 +24,7 @@ const getRoleById = catchAsync(async (req: Request, res: Response) => {
 
 const updateRole = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    const updateData = req.body;
-    const updatedRole = await roleServices.updateRole(_id as string, updateData);
+    const updatedRole = await roleServices.updateRole(_id as string, req.body);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ROLE_UPDATED_SUCCESSFULLY, data: updatedRole });
 });
 
@@ -37,7 +36,7 @@ const deleteRole = catchAsync(async (req: Request, res: Response) => {
 
 const updateStatus = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    const { status } = req.body;
+    const status = (req.body.status ?? req.body.isActive) as boolean;
     const updatedRole = await roleServices.updateStatus(_id as string, status);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ROLE_STATUS_UPDATED_SUCCESSFULLY, data: updatedRole });
 });
@@ -48,6 +47,5 @@ export default {
     getRoleById,
     updateRole,
     deleteRole,
-    updateStatus
-}
-
+    updateStatus,
+};

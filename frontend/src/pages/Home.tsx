@@ -1,324 +1,379 @@
 import { useState, useEffect, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useLocation } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2 } from 'lucide-react';
+import type { Brand, Product, Review } from '@shared/types';
 import ProductCard from '../components/ProductCard';
+import StarRating from '../components/StarRating';
 import api from '../services/api';
 import './Home.css';
 
 const STYLE_ITEMS = [
   {
     label: 'Casual',
-    image: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&q=80',
+    subtitle: 'Effortless daily essentials',
+    image: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&q=80',
     wide: false,
   },
   {
     label: 'Formal',
-    image: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=600&q=80',
+    subtitle: 'Sharp tailoring & crisp structure',
+    image: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=800&q=80',
     wide: true,
   },
   {
     label: 'Party',
-    image: 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?w=600&q=80',
+    subtitle: 'Statement evening silhouettes',
+    image: 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?w=800&q=80',
     wide: true,
   },
   {
     label: 'Gym',
-    image: 'https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=600&q=80',
+    subtitle: 'Performance activewear',
+    image: 'https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=800&q=80',
     wide: false,
   },
-];
+] as const;
 
-const REVIEWS = [
-  {
-    name: 'Sarah M.',
-    text: "I'm blown away by the quality and style of the clothes I received from Shop.co. From casual wear to elegant dresses, every piece I've bought has exceeded my expectations.",
-    rating: 5,
-  },
-  {
-    name: 'Alex K.',
-    text: "Finding clothes that align with my personal style used to be a challenge until I discovered Shop.co. The range of clothes is incredible, catering to every style and occasion.",
-    rating: 5,
-  },
-  {
-    name: 'James L.',
-    text: "As someone who's always on the lookout for unique fashion pieces, I'm thrilled to have stumbled upon Shop.co. The selection of clothes is not only diverse but also on-point with the latest trends.",
-    rating: 5,
-  },
-];
+interface PublicStats {
+  brands: number;
+  products: number;
+  customers: number;
+}
 
 const Home = () => {
-  const [newArrivals, setNewArrivals] = useState<any[]>([]);
-  const [topSelling, setTopSelling] = useState<any[]>([]);
+  const [newArrivals, setNewArrivals] = useState<Product[]>([]);
+  const [topSelling, setTopSelling] = useState<Product[]>([]);
+  const [brands, setBrands] = useState<Brand[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [stats, setStats] = useState<PublicStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ brands: 200, products: 2000, customers: 30000 });
-  const newArrivalsRef = useRef<HTMLDivElement>(null);
-  const topSellingRef = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState('');
+  const newArrivalsRef = useRef<HTMLDivElement | null>(null);
+  const topSellingRef = useRef<HTMLDivElement | null>(null);
   const location = useLocation();
 
-  const scrollContainer = (ref: React.RefObject<HTMLDivElement>, direction: 'left' | 'right') => {
+  const scrollContainer = (ref: React.RefObject<HTMLDivElement | null>, direction: 'left' | 'right') => {
     if (ref.current) {
-      const scrollAmount = ref.current.clientWidth * 0.8;
-      ref.current.scrollBy({ left: direction === 'left' ? -scrollAmount : scrollAmount, behavior: 'smooth' });
+      const scrollAmount = ref.current.clientWidth * 0.78;
+      ref.current.scrollBy({
+        left: direction === 'left' ? -scrollAmount : scrollAmount,
+        behavior: 'smooth',
+      });
     }
   };
 
   useEffect(() => {
-    if (loading) return; // Wait until content is rendered
-    
-    // Small timeout to ensure DOM layout is complete
-    const timer = setTimeout(() => {
-      if (location.hash === '#brands') {
-        const el = document.getElementById('brands');
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-      } else if (location.hash === '#new-arrivals') {
-        const el = document.getElementById('new-arrivals');
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-      } else if (location.hash === '#top-selling') {
-        const el = document.getElementById('top-selling');
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-      }
-    }, 100);
-    return () => clearTimeout(timer);
+    if (loading || !location.hash) return;
+    const targetId = location.hash.replace(/^#/, '');
+    if (targetId === 'brands' || targetId === 'new-arrivals' || targetId === 'top-selling') {
+      const timer = setTimeout(() => {
+        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
+      }, 120);
+      return () => clearTimeout(timer);
+    }
   }, [location.hash, loading]);
 
   useEffect(() => {
+    const controller = new AbortController();
     const fetchHomeData = async () => {
       try {
-        const [arrivalsRes, topRes, statsRes] = await Promise.all([
-          api.get('/products/new-arrivals'),
-          api.get('/products/top-selling'),
-          api.get('/analytics/public-stats').catch(() => ({ data: { data: { totalBrands: 5, totalProducts: 200, totalCustomers: 30000 } } })),
+        setError('');
+        const [arrivalsRes, topRes, statsRes, brandsRes, reviewsRes] = await Promise.all([
+          api.get('/products/new-arrivals', { signal: controller.signal }),
+          api.get('/products/top-selling', { signal: controller.signal }),
+          api.get('/analytics/public-stats', { signal: controller.signal }).catch(() => null),
+          api.get('/brands', { signal: controller.signal }).catch(() => null),
+          api.get('/reviews', { signal: controller.signal }).catch(() => null),
         ]);
 
-        const arrivals = arrivalsRes.data.data || [];
-        const top = topRes.data.data || [];
-        const publicStats = statsRes.data?.data || {};
+        setNewArrivals(Array.isArray(arrivalsRes.data?.data) ? arrivalsRes.data.data : []);
+        setTopSelling(Array.isArray(topRes.data?.data) ? topRes.data.data : []);
 
-        setNewArrivals(Array.isArray(arrivals) ? arrivals : []);
-        setTopSelling(Array.isArray(top) ? top : []);
+        const publicStats = statsRes?.data?.data;
+        if (publicStats) {
+          setStats({
+            brands: Number(publicStats.totalBrands ?? 0),
+            products: Number(publicStats.totalProducts ?? 0),
+            customers: Number(publicStats.totalCustomers ?? 0),
+          });
+        }
 
-        setStats({
-          brands: publicStats.totalBrands || 200,
-          products: publicStats.totalProducts || 2000,
-          customers: publicStats.totalCustomers || 30000,
-        });
-      } catch (error) {
-        console.error('Failed to fetch homepage data', error);
+        const loadedBrands: Brand[] = Array.isArray(brandsRes?.data?.data) ? brandsRes.data.data : [];
+        setBrands(loadedBrands.filter((b) => Boolean(b?.brandName)));
+
+        const loadedReviews: Review[] = Array.isArray(reviewsRes?.data?.data) ? reviewsRes.data.data : [];
+        setReviews(loadedReviews.filter((r) => Boolean(r?.reviewDetail?.trim())).slice(0, 6));
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'CanceledError') return;
+        setError('Unable to load featured products right now. Please try again shortly.');
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
-    fetchHomeData();
+    void fetchHomeData();
+    return () => controller.abort();
   }, []);
+
+  const visibleStats = stats
+    ? [
+        { value: stats.brands, label: 'Curated Brands' },
+        { value: stats.products, label: 'Active Garments' },
+        { value: stats.customers, label: 'Members' },
+      ].filter((s) => s.value > 0)
+    : [];
 
   return (
     <div className="home-page">
       <Helmet>
-        <title>Home | E-Commerce Platform</title>
-        <meta name="description" content="Welcome to the best e-commerce platform for your shopping needs." />
+        <title>SHOP.CO — Find Clothes That Match Your Style</title>
+        <meta name="description" content="Browse meticulously crafted garments on SHOP.CO." />
       </Helmet>
 
-      {/* Hero Section */}
+      {/* Editorial Hero Section */}
       <section className="hero-section">
         <div className="container hero-content">
-          <div className="hero-text">
+          <div className="hero-text animate-slide-up">
+            <span className="hero-eyebrow">CONTEMPORARY READY-TO-WEAR</span>
             <h1 className="hero-title">
-              FIND CLOTHES<br />
-              THAT MATCHES<br />
+              FIND CLOTHES
+              <br />
+              THAT MATCH
+              <br />
               YOUR STYLE
             </h1>
             <p className="hero-subtitle">
-              Browse through our diverse range of meticulously crafted garments,
-              designed to bring out your individuality and cater to your sense of style.
+              Meticulously crafted garments designed around clean proportion, durable fabrics, and effortless everyday versatility.
             </p>
-            <Link to="/shop" className="btn btn-primary hero-btn">
-              Shop Now
-            </Link>
-            <div className="hero-stats">
-              <div className="hero-stat">
-                <span className="hero-stat-value">{stats.brands}+</span>
-                <span className="hero-stat-label">International Brands</span>
-              </div>
-              <div className="hero-stat-divider" />
-              <div className="hero-stat">
-                <span className="hero-stat-value">{stats.products.toLocaleString()}+</span>
-                <span className="hero-stat-label">High-Quality Products</span>
-              </div>
-              <div className="hero-stat-divider" />
-              <div className="hero-stat">
-                <span className="hero-stat-value">{stats.customers.toLocaleString()}+</span>
-                <span className="hero-stat-label">Happy Customers</span>
-              </div>
+            <div className="hero-actions">
+              <Link to="/shop" className="btn btn-primary hero-btn">
+                Shop Collection <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+              <Link to="/shop?new=true" className="btn btn-outline hero-btn-secondary">
+                New Arrivals
+              </Link>
             </div>
+
+            {visibleStats.length > 0 && (
+              <div className="hero-stats">
+                {visibleStats.map((stat, idx) => (
+                  <div key={stat.label} className="hero-stat-item">
+                    {idx > 0 && <div className="hero-stat-divider" aria-hidden="true" />}
+                    <div className="hero-stat">
+                      <span className="hero-stat-value tabular-nums">{stat.value.toLocaleString()}</span>
+                      <span className="hero-stat-label">{stat.label}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+
           <div className="hero-image-wrapper">
-            <div className="hero-badge">
-              <div className="hero-badge-stars">★★★★★</div>
-              <div className="hero-badge-text">
-                <b>Our Happy Customers</b>
-                <br />
-                58,000+
-              </div>
-            </div>
             <img
-              src="https://images.unsplash.com/photo-1483985988355-763728e1935b?w=900&q=80"
-              alt="Fashion Models"
+              src="https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1000&q=85"
+              alt="Editorial fashion lookbook featuring contemporary ready-to-wear styling"
               className="hero-image"
             />
           </div>
         </div>
       </section>
 
-      {/* Brands Strip */}
-      <div id="brands" className="brands-strip">
-        <div className="container brands-container">
-          {['VERSACE', 'ZARA', 'GUCCI', 'PRADA', 'CALVIN KLEIN'].map((brand) => (
-            <span key={brand} className="brand-name">
-              {brand}
-            </span>
-          ))}
-        </div>
-      </div>
+      {/* Real Clickable Brands Strip (only shown when real brands exist) */}
+      {brands.length > 0 && (
+        <section id="brands" className="brands-strip" aria-label="Shop by brand">
+          <div className="container brands-container">
+            {brands.slice(0, 8).map((brand) => (
+              <Link
+                key={brand._id}
+                to={`/shop?brandId=${encodeURIComponent(brand._id)}`}
+                className="brand-link"
+              >
+                {brand.brandName}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {loading ? (
-        <div className="container loading-section">
+        <div className="container loading-section" aria-busy="true" aria-label="Loading featured products">
           <div className="skeleton-grid">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="skeleton-card">
-                <div className="skeleton-image" />
-                <div className="skeleton-text" />
-                <div className="skeleton-text short" />
+                <div className="skeleton skeleton-image" />
+                <div className="skeleton skeleton-text" />
+                <div className="skeleton skeleton-text short" />
               </div>
             ))}
           </div>
         </div>
+      ) : error ? (
+        <div className="container home-error-state" role="alert">
+          <p>{error}</p>
+          <Link to="/shop" className="btn btn-primary">
+            Browse Full Catalog
+          </Link>
+        </div>
       ) : (
         <>
           {/* New Arrivals */}
-          <section id="new-arrivals" className="container products-section" style={{ position: 'relative' }}>
-            <div className="flex justify-between items-center" style={{ marginBottom: '32px' }}>
-              <h2 className="section-title" style={{ margin: 0 }}>NEW ARRIVALS</h2>
-              <div className="flex gap-sm">
-                <button className="btn btn-outline" style={{ padding: '8px 12px', borderRadius: '50%' }} onClick={() => scrollContainer(newArrivalsRef, 'left')}>
-                  &larr;
-                </button>
-                <button className="btn btn-outline" style={{ padding: '8px 12px', borderRadius: '50%' }} onClick={() => scrollContainer(newArrivalsRef, 'right')}>
-                  &rarr;
-                </button>
+          {newArrivals.length > 0 && (
+            <section id="new-arrivals" className="container products-section">
+              <div className="section-header-bar">
+                <div>
+                  <span className="section-eyebrow">JUST LANDED</span>
+                  <h2 className="section-title">NEW ARRIVALS</h2>
+                </div>
+                <div className="carousel-controls">
+                  <button
+                    type="button"
+                    aria-label="Scroll new arrivals left"
+                    className="carousel-arrow-btn"
+                    onClick={() => scrollContainer(newArrivalsRef, 'left')}
+                  >
+                    <ArrowLeft size={18} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Scroll new arrivals right"
+                    className="carousel-arrow-btn"
+                    onClick={() => scrollContainer(newArrivalsRef, 'right')}
+                  >
+                    <ArrowRight size={18} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="carousel-grid" ref={newArrivalsRef}>
-              {newArrivals.length > 0
-                ? newArrivals.map((product: any) => (
-                    <ProductCard key={product._id} {...product} />
-                  ))
-                : [1, 2, 3, 4].map((i) => (
-                    <div key={i} className="product-card-placeholder">
-                      <div className="placeholder-image" />
-                      <div className="placeholder-text">Sample Product {i}</div>
-                    </div>
-                  ))}
-            </div>
-            <div className="section-cta">
-              <Link to="/shop?new=true" className="btn btn-outline view-all-btn">
-                View All &rarr;
-              </Link>
-            </div>
-          </section>
 
-          <div className="container">
-            <div className="section-divider" />
-          </div>
+              <div className="carousel-grid" ref={newArrivalsRef}>
+                {newArrivals.map((product) => (
+                  <ProductCard key={product._id} {...product} />
+                ))}
+              </div>
+
+              <div className="section-cta">
+                <Link to="/shop?new=true" className="btn btn-outline view-all-btn">
+                  View All New Arrivals <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
+              </div>
+            </section>
+          )}
+
+          {newArrivals.length > 0 && topSelling.length > 0 && (
+            <div className="container">
+              <div className="section-divider" />
+            </div>
+          )}
 
           {/* Top Selling */}
-          <section id="top-selling" className="container products-section" style={{ position: 'relative' }}>
-            <div className="flex justify-between items-center" style={{ marginBottom: '32px' }}>
-              <h2 className="section-title" style={{ margin: 0 }}>TOP SELLING</h2>
-              <div className="flex gap-sm">
-                <button className="btn btn-outline" style={{ padding: '8px 12px', borderRadius: '50%' }} onClick={() => scrollContainer(topSellingRef, 'left')}>
-                  &larr;
-                </button>
-                <button className="btn btn-outline" style={{ padding: '8px 12px', borderRadius: '50%' }} onClick={() => scrollContainer(topSellingRef, 'right')}>
-                  &rarr;
-                </button>
+          {topSelling.length > 0 && (
+            <section id="top-selling" className="container products-section">
+              <div className="section-header-bar">
+                <div>
+                  <span className="section-eyebrow">MOST COVETED</span>
+                  <h2 className="section-title">TOP SELLING</h2>
+                </div>
+                <div className="carousel-controls">
+                  <button
+                    type="button"
+                    aria-label="Scroll top selling left"
+                    className="carousel-arrow-btn"
+                    onClick={() => scrollContainer(topSellingRef, 'left')}
+                  >
+                    <ArrowLeft size={18} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Scroll top selling right"
+                    className="carousel-arrow-btn"
+                    onClick={() => scrollContainer(topSellingRef, 'right')}
+                  >
+                    <ArrowRight size={18} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="carousel-grid" ref={topSellingRef}>
-              {topSelling.length > 0
-                ? topSelling.map((product: any) => (
-                    <ProductCard key={product._id} {...product} />
-                  ))
-                : [1, 2, 3, 4].map((i) => (
-                    <div key={i} className="product-card-placeholder">
-                      <div className="placeholder-image" />
-                      <div className="placeholder-text">Sample Product {i}</div>
-                    </div>
-                  ))}
-            </div>
-            <div className="section-cta">
-              <Link to="/shop?sort=top-selling" className="btn btn-outline view-all-btn">
-                View All &rarr;
-              </Link>
-            </div>
-          </section>
 
-          {/* Browse By Dress Style */}
+              <div className="carousel-grid" ref={topSellingRef}>
+                {topSelling.map((product) => (
+                  <ProductCard key={product._id} {...product} />
+                ))}
+              </div>
+
+              <div className="section-cta">
+                <Link to="/shop?sort=top-selling" className="btn btn-outline view-all-btn">
+                  View All Top Selling <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
+              </div>
+            </section>
+          )}
+
+          {/* Browse By Dress Style — Editorial Bento Lookbook */}
           <section className="container style-section">
             <div className="style-container">
-              <h2 className="section-title" style={{ textAlign: 'center', marginBottom: '40px' }}>
-                BROWSE BY DRESS STYLE
-              </h2>
+              <div className="style-section-header">
+                <span className="section-eyebrow">CURATED EDITS</span>
+                <h2 className="section-title">BROWSE BY DRESS STYLE</h2>
+              </div>
               <div className="style-grid">
-                <Link
-                  to={`/shop?style=${STYLE_ITEMS[0].label}`}
-                  className="style-card style-card-narrow"
-                  style={{ backgroundImage: `url(${STYLE_ITEMS[0].image})`, display: 'block', textDecoration: 'none' }}
-                >
-                  <h3>{STYLE_ITEMS[0].label}</h3>
-                </Link>
-                <Link
-                  to={`/shop?style=${STYLE_ITEMS[1].label}`}
-                  className="style-card style-card-wide"
-                  style={{ backgroundImage: `url(${STYLE_ITEMS[1].image})`, display: 'block', textDecoration: 'none' }}
-                >
-                  <h3>{STYLE_ITEMS[1].label}</h3>
-                </Link>
-                <Link
-                  to={`/shop?style=${STYLE_ITEMS[2].label}`}
-                  className="style-card style-card-wide"
-                  style={{ backgroundImage: `url(${STYLE_ITEMS[2].image})`, display: 'block', textDecoration: 'none' }}
-                >
-                  <h3>{STYLE_ITEMS[2].label}</h3>
-                </Link>
-                <Link
-                  to={`/shop?style=${STYLE_ITEMS[3]?.label}`}
-                  className="style-card style-card-narrow"
-                  style={{ backgroundImage: `url(${STYLE_ITEMS[3]?.image})`, display: 'block', textDecoration: 'none' }}
-                >
-                  <h3>{STYLE_ITEMS[3].label}</h3>
-                </Link>
+                {STYLE_ITEMS.map((item) => (
+                  <Link
+                    key={item.label}
+                    to={`/shop?style=${item.label}`}
+                    className={`style-card ${item.wide ? 'style-card-wide' : 'style-card-narrow'}`}
+                    style={{ backgroundImage: `url(${item.image})` }}
+                  >
+                    <div className="style-card-content">
+                      <h3>{item.label}</h3>
+                      <p>{item.subtitle}</p>
+                    </div>
+                    <span className="style-card-arrow" aria-hidden="true">
+                      <ArrowUpRight size={18} />
+                    </span>
+                  </Link>
+                ))}
               </div>
             </div>
           </section>
 
-          {/* Reviews */}
-          <section className="container reviews-section">
-            <h2 className="section-title">OUR HAPPY CUSTOMERS</h2>
-            <div className="reviews-scroll">
-              {REVIEWS.map((r, i) => (
-                <div key={i} className="review-card">
-                  <div className="review-stars">{'★'.repeat(r.rating)}</div>
-                  <div className="review-name-row">
-                    <h4 className="review-name">{r.name}</h4>
-                    <span className="review-verified" title="Verified Purchase">
-                      ✓
-                    </span>
-                  </div>
-                  <p className="review-text">{r.text}</p>
+          {/* Real Verified Customer Reviews (only rendered if real DB reviews exist) */}
+          {reviews.length > 0 && (
+            <section className="container reviews-section">
+              <div className="section-header-bar">
+                <div>
+                  <span className="section-eyebrow">VERIFIED BUYERS</span>
+                  <h2 className="section-title">CUSTOMER REVIEWS</h2>
                 </div>
-              ))}
-            </div>
-          </section>
+              </div>
+              <div className="reviews-scroll">
+                {reviews.slice(0, 3).map((r) => {
+                  const reviewerName =
+                    typeof r.userId === 'object' && r.userId !== null ? r.userId.userName : 'Verified Buyer';
+                  const prodObj = typeof r.productId === 'object' && r.productId !== null ? r.productId : null;
+                  const prodId = prodObj?._id || (typeof r.productId === 'string' ? r.productId : '');
+
+                  return (
+                    <article key={r._id} className="review-card">
+                      <div className="review-stars">
+                        <StarRating rating={r.rating} size={16} />
+                      </div>
+                      <div className="review-name-row">
+                        <h3 className="review-name">{reviewerName}</h3>
+                        <CheckCircle2 size={16} className="review-verified-icon" aria-label="Verified purchase" />
+                      </div>
+                      <p className="review-text">"{r.reviewDetail}"</p>
+                      {prodObj?.productName && prodId && (
+                        <Link to={`/shop/${prodId}`} className="review-product-link">
+                          {prodObj.productName} <ArrowUpRight size={13} aria-hidden="true" />
+                        </Link>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

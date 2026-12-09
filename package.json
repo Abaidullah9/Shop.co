@@ -1,20 +1,28 @@
 {
-  "name": "typescript-practice",
+  "name": "shop-co-backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Shop.co Full-Stack E-Commerce Platform API",
+  "main": "dist/src/server.js",
   "scripts": {
     "start": "tsx src/server.ts",
+    "start:prod": "node dist/src/server.js",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/unit.test.ts",
+    "seed": "tsx seed-mens-clothing.ts"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "ecommerce",
+    "express",
+    "typescript",
+    "mongodb",
+    "stripe"
+  ],
+  "author": "Abaidullah",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.10.0",
     "cookie-parser": "^1.4.7",
@@ -32,18 +40,14 @@
     "multer": "^2.2.0",
     "node-cron": "^4.6.0",
     "nodemailer": "^9.0.3",
-    "path": "^0.12.7",
     "slugify": "^1.6.9",
     "streamifier": "^0.1.1",
     "stripe": "^22.3.2",
-    "winston": "^3.19.0",
-    "xss-clean": "^0.1.4",
-    "zod": "^4.4.3",
     "tsx": "^4.23.0",
-    "typescript": "^7.0.2"
+    "winston": "^3.19.0",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@types/bcrypt": "^6.0.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
@@ -60,6 +64,7 @@
     "@types/supertest": "^7.2.1",
     "nodemon": "^3.1.14",
     "supertest": "^7.2.2",
-    "ts-node": "^10.9.2"
+    "ts-node": "^10.9.2",
+    "typescript": "^7.0.2"
   }
 }

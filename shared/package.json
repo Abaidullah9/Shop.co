@@ -1,7 +1,13 @@
 {
   "name": "@ecommerce/shared",
   "version": "1.0.0",
-  "type": "module",
   "main": "src/index.ts",
-  "types": "src/index.ts"
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "peerDependencies": {
+    "zod": "^4.0.0"
+  }
 }

@@ -29,8 +29,12 @@ import { OrderStatus, DiscountType, ApplyOnType, CouponType } from "../src/utils
 // already catches the replica-set error on standalone MongoDB and falls
 // back to running the callback without a transaction wrapper.
 
-// Use the app's database — only Ecommerce-1 is used (no separate test DB)
-const TEST_DB = process.env.MONGO_URI || "mongodb://localhost:27017/Ecommerce-1";
+// Require an isolated test database — NEVER wipe production MONGO_URI
+const TEST_DB = process.env.MONGO_URI_TEST;
+if (!TEST_DB || !TEST_DB.toLowerCase().includes("test")) {
+  console.error("Refusing to run destructive API tests: set MONGO_URI_TEST to a dedicated test database URI containing 'test'.");
+  process.exit(1);
+}
 
 interface TestUser {
   token?: string;

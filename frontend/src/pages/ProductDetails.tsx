@@ -1,22 +1,60 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { Star, StarHalf, Minus, Plus } from 'lucide-react';
+import { Minus, Plus, Ruler, CheckCircle2, ShoppingBag, ChevronDown } from 'lucide-react';
+import { toast } from 'react-hot-toast';
+import type { Color, Order, Product, ProductImage, ProductVariant, Review, Size } from '@shared/types';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { toast } from 'react-hot-toast';
 import api from '../services/api';
 import './ProductDetails.css';
 import SizeChartModal from '../components/SizeChartModal';
+import StarRating from '../components/StarRating';
+
+const REVIEWS_PAGE_SIZE = 6;
+
+const FALLBACK_PRODUCT_IMAGE =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='750' viewBox='0 0 600 750'%3E%3Crect width='600' height='750' fill='%23f6f6f7'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-family='sans-serif' font-size='20' font-weight='600'%3ESHOP.CO%3C/text%3E%3C/svg%3E";
+
+const PRODUCT_FAQS = [
+  {
+    q: 'What is the return and exchange policy?',
+    a: 'Unused items with original tags attached can be returned within 30 days of delivery for a full refund or size exchange.',
+  },
+  {
+    q: 'How can I track my order after checkout?',
+    a: 'Signed-in customers can track real-time order statuses directly from Account → Order History. You will also receive status updates by email.',
+  },
+  {
+    q: 'How do I choose the right size?',
+    a: 'Open the Size Guide next to the size selector to compare chest, waist, and hip measurements in inches. If you are between sizes, we recommend sizing up for a relaxed drape.',
+  },
+] as const;
+
+const isLightHexColor = (hex?: string): boolean => {
+  if (!hex) return false;
+  const cleaned = hex.replace('#', '').trim();
+  const full =
+    cleaned.length === 3
+      ? cleaned
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : cleaned;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return false;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 >= 186;
+};
 
 const ProductDetails = () => {
   const { id } = useParams<{ id: string }>();
-  const [product, setProduct] = useState<any>(null);
+  const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const navigate = useNavigate();
-  
-  // Selections
+
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
@@ -25,155 +63,212 @@ const ProductDetails = () => {
   const { user } = useAuth();
   const [addingToCart, setAddingToCart] = useState(false);
 
-  // Tabs & Reviews
-  const [activeTab, setActiveTab] = useState<'details'|'reviews'|'faqs'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'reviews' | 'faqs'>('details');
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
   const [newReview, setNewReview] = useState({ rating: 5, reviewDetail: '' });
   const [canReview, setCanReview] = useState(false);
+  const [reviewSort, setReviewSort] = useState<'latest' | 'highest' | 'lowest'>('latest');
+  const [visibleReviewCount, setVisibleReviewCount] = useState(REVIEWS_PAGE_SIZE);
 
   useEffect(() => {
+    const controller = new AbortController();
     const checkCanReview = async () => {
-      if (!user || !id) return;
+      if (!user || !id) {
+        setCanReview(false);
+        return;
+      }
       try {
-        const res = await api.get('/orders/my-orders');
-        const orders = res.data.data;
-        const hasDelivered = orders.some((order: any) => 
-          order.orderStatus === 'DELIVERED' && 
-          order.products.some((p: any) => p.productId?._id === id || p.productId === id)
+        const res = await api.get('/orders/my-orders', { signal: controller.signal });
+        const orders: Order[] = Array.isArray(res.data?.data) ? res.data.data : [];
+        const hasDelivered = orders.some(
+          (order) =>
+            order.orderStatus?.toLowerCase() === 'delivered' &&
+            order.products.some((p) => {
+              const prodId = typeof p.productId === 'object' ? p.productId?._id : p.productId;
+              return prodId === id;
+            })
         );
         setCanReview(hasDelivered);
-      } catch (error) {
-        console.error("Could not verify review eligibility", error);
+      } catch {
+        // Ignore abort / unauthenticated errors
       }
     };
-    checkCanReview();
+    void checkCanReview();
+    return () => controller.abort();
   }, [user, id]);
 
-  const handleAddReview = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) {
-      toast.error("Please log in to write a review.");
-      return;
-    }
-    try {
-      await api.post('/reviews', {
-        productId: product._id,
-        rating: newReview.rating,
-        reviewDetail: newReview.reviewDetail
-      });
-      toast.success('Review submitted successfully!');
-      setShowReviewForm(false);
-      setNewReview({ rating: 5, reviewDetail: '' });
-      // Re-fetch product data to get updated reviews
-      const res = await api.get(`/products/${id}`);
-      setProduct(res.data.data);
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to submit review');
-    }
-  };
-
   useEffect(() => {
+    const controller = new AbortController();
     const fetchProduct = async () => {
+      if (!id) return;
       try {
         setLoading(true);
-        const res = await api.get(`/products/${id}`);
-        const data = res.data.data;
-        
+        setError('');
+        const res = await api.get(`/products/${id}`, { signal: controller.signal });
+        const data: Product | null = res.data?.data ?? null;
+
         if (!data) {
           throw new Error('Product not found');
         }
-        
+
         setProduct(data);
-        
+        setSelectedSize('');
+        setQuantity(1);
+        setVisibleReviewCount(REVIEWS_PAGE_SIZE);
+
         if (data.productImages && data.productImages.length > 0) {
-          const primary = data.productImages.find((img: any) => img.isPrimary) || data.productImages[0];
-          setActiveImage(primary.url);
+          const primary = data.productImages.find((img) => img.isPrimary) || data.productImages[0];
+          setActiveImage(primary?.url || '');
         }
-        
-        // Auto-select first variant color if available, but NOT size
+
         if (data.variants && data.variants.length > 0) {
-          setSelectedColor(data.variants[0].colorId?._id || '');
+          const firstColor = data.variants[0]?.colorId;
+          setSelectedColor(typeof firstColor === 'object' ? firstColor?._id || '' : firstColor || '');
         }
-      } catch (err: any) {
-        console.error("Failed to load product details", err);
-        setError(err.response?.data?.message || 'Product not found or unavailable');
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'CanceledError') return;
+        const axiosErr = err as { response?: { data?: { message?: string } } };
+        setError(axiosErr.response?.data?.message || 'Product not found or unavailable');
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
-    
-    if (id) {
-      fetchProduct();
-    }
+
+    void fetchProduct();
+    return () => controller.abort();
   }, [id]);
 
   useEffect(() => {
     if (selectedColor && product?.productImages) {
-      const colorImg = product.productImages.find((img: any) => img.colorId === selectedColor);
+      const colorImg = product.productImages.find((img: ProductImage) => img.colorId === selectedColor);
       if (colorImg) {
         setActiveImage(colorImg.url);
       }
     }
   }, [selectedColor, product]);
 
-    // Removed auto-selection logic for sizes as per UX feedback
+  useEffect(() => {
+    setQuantity(1);
+  }, [selectedColor, selectedSize]);
+
+  useEffect(() => {
+    if (product?.productName) {
+      document.title = `${product.productName} | SHOP.CO`;
+    }
+  }, [product?.productName]);
+
+  const sortedReviews = useMemo(() => {
+    const list = [...(product?.reviews || [])];
+    if (reviewSort === 'highest') return list.sort((a, b) => b.rating - a.rating);
+    if (reviewSort === 'lowest') return list.sort((a, b) => a.rating - b.rating);
+    return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [product?.reviews, reviewSort]);
+
+  const handleAddReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !product) {
+      toast.error('Please sign in to write a review.');
+      return;
+    }
+    try {
+      await api.post('/reviews', {
+        productId: product._id,
+        rating: newReview.rating,
+        reviewDetail: newReview.reviewDetail,
+      });
+      toast.success('Review published');
+      setShowReviewForm(false);
+      setNewReview({ rating: 5, reviewDetail: '' });
+      const res = await api.get(`/products/${id}`);
+      setProduct(res.data.data);
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { message?: string } } };
+      toast.error(axiosErr.response?.data?.message || 'Failed to submit review');
+    }
+  };
 
   if (loading) {
     return (
-      <div className="container" style={{ padding: '100px 0', textAlign: 'center' }}>
-        <div>Loading product...</div>
+      <div className="product-details-page container" aria-busy="true" aria-label="Loading product">
+        <div className="skeleton pd-skeleton-crumb" />
+        <div className="product-main">
+          <div className="product-gallery">
+            <div className="skeleton pd-skeleton-main-img" />
+          </div>
+          <div className="product-info-details">
+            <div className="skeleton pd-skeleton-title" />
+            <div className="skeleton pd-skeleton-price" />
+            <div className="skeleton pd-skeleton-block" />
+            <div className="skeleton pd-skeleton-block" />
+          </div>
+        </div>
       </div>
     );
   }
 
   if (error || !product) {
     return (
-      <div className="container" style={{ padding: '100px 0', textAlign: 'center' }}>
-        <h2>Product Not Found</h2>
+      <div className="container empty-state">
+        <h2>Product not found</h2>
         {error && <p>{error}</p>}
-        <Link to="/shop" className="btn btn-primary" style={{ marginTop: '20px' }}>
-          Continue Shopping
+        <Link to="/shop" className="btn btn-primary">
+          Back to Catalog
         </Link>
       </div>
     );
   }
 
-  // Extract unique colors from variants
-  const availableColors = Array.from(new Set(product.variants?.map((v: any) => v.colorId?._id))).map(id => product.variants.find((v: any) => v.colorId?._id === id)?.colorId).filter(Boolean);
-  
-  // Extract all available sizes for the product (not just for current color)
-  const availableSizes = Array.from(
-    new Set(
-      product.variants?.map((v: any) => v.sizeId?._id)
-    )
-  ).map(id => product.variants.find((v: any) => v.sizeId?._id === id)?.sizeId).filter(Boolean);
+  const variants: ProductVariant[] = product.variants || [];
+  const getColorObj = (v: ProductVariant): Color | null =>
+    typeof v.colorId === 'object' && v.colorId !== null ? v.colorId : null;
+  const getSizeObj = (v: ProductVariant): Size | null =>
+    typeof v.sizeId === 'object' && v.sizeId !== null ? v.sizeId : null;
 
-  // Find the currently selected variant to display correct price and stock
-  // NO FALLBACK - If it doesn't exist, it's undefined
-  const currentVariant = product.variants?.find((v: any) => 
-    v.colorId?._id === selectedColor && v.sizeId?._id === selectedSize
+  const availableColors: Color[] = Array.from(
+    new Map(
+      variants
+        .map(getColorObj)
+        .filter((c): c is Color => Boolean(c?._id))
+        .map((c) => [c._id, c])
+    ).values()
   );
 
-  // Determine price display: if variant is selected, show its price. 
-  // Otherwise, if multiple variants exist with different prices, show a range.
-  let priceDisplay: string | number = '---';
+  const availableSizes: Size[] = Array.from(
+    new Map(
+      variants
+        .map(getSizeObj)
+        .filter((s): s is Size => Boolean(s?._id))
+        .map((s) => [s._id, s])
+    ).values()
+  );
+
+  const currentVariant = variants.find(
+    (v) => getColorObj(v)?._id === selectedColor && getSizeObj(v)?._id === selectedSize
+  );
+
+  let priceDisplay = '---';
   if (currentVariant) {
-    priceDisplay = currentVariant.variantPrice;
-  } else if (product.variants?.length > 0) {
-    const prices = product.variants.map((v: any) => v.variantPrice);
+    priceDisplay = `$${Number(currentVariant.variantPrice).toFixed(2)}`;
+  } else if (variants.length > 0) {
+    const prices = variants.map((v) => v.variantPrice);
     const minPrice = Math.min(...prices);
     const maxPrice = Math.max(...prices);
-    priceDisplay = minPrice === maxPrice ? minPrice : `$${minPrice} - $${maxPrice}`;
+    priceDisplay =
+      minPrice === maxPrice
+        ? `$${minPrice.toFixed(2)}`
+        : `$${minPrice.toFixed(2)} – $${maxPrice.toFixed(2)}`;
   }
 
-  const currentPrice = priceDisplay;
   const stock = currentVariant ? currentVariant.stockQuantity : 0;
+  const selectedColorObj = availableColors.find((c) => c._id === selectedColor);
+  const selectedColorName = selectedColorObj?.productColorName || selectedColorObj?.colorName || '';
+  const categoryObj =
+    typeof product.categoryId === 'object' && product.categoryId !== null ? product.categoryId : null;
 
-  // Selected color name
-  const selectedColorName = availableColors.find((c: any) => c._id === selectedColor)?.productColorName || '';
-
-  let buttonText = 'Add to Cart';
+  let buttonText = 'Add to Bag';
   let isButtonDisabled = false;
 
   if (!selectedColor) {
@@ -183,7 +278,7 @@ const ProductDetails = () => {
     buttonText = 'Select Size';
     isButtonDisabled = true;
   } else if (!currentVariant) {
-    buttonText = 'Unavailable';
+    buttonText = 'Unavailable Combination';
     isButtonDisabled = true;
   } else if (stock <= 0) {
     buttonText = 'Out of Stock';
@@ -193,25 +288,16 @@ const ProductDetails = () => {
     isButtonDisabled = true;
   }
 
-  const renderStars = (rating: number) => {
-    const stars = [];
-    const fullStars = Math.floor(rating);
-    const hasHalfStar = rating % 1 >= 0.5;
-    for (let i = 0; i < fullStars; i++) stars.push(<Star key={`full-${i}`} size={20} fill="#ffc107" color="#ffc107" />);
-    if (hasHalfStar) stars.push(<StarHalf key="half" size={20} fill="#ffc107" color="#ffc107" />);
-    return stars;
-  };
-
   const handleAddToCart = async () => {
-    if (!currentVariant) return toast.error('Please select a valid Color and Size combination.');
+    if (!currentVariant) return toast.error('Please select a valid Color and Size.');
     if (quantity > stock) return toast.error('Not enough stock available for this variant.');
-    
+
     try {
       setAddingToCart(true);
       await addToCart(currentVariant._id, quantity);
-      toast.success(`Added ${quantity} to cart!`);
+      toast.success(`Added ${quantity} item${quantity > 1 ? 's' : ''} to bag`);
     } catch {
-      toast.error('Failed to add to cart');
+      toast.error('Failed to add to bag');
     } finally {
       setAddingToCart(false);
     }
@@ -220,103 +306,159 @@ const ProductDetails = () => {
   return (
     <div className="product-details-page container">
       <Helmet>
-        <title>{product.productName} | E-Commerce Platform</title>
-        <meta name="description" content={product.productDescription || 'View this amazing product.'} />
+        <title>{`${product.productName} | SHOP.CO`}</title>
+        <meta name="description" content={product.productDescription || 'View product details on SHOP.CO.'} />
       </Helmet>
-      <div className="breadcrumb flex items-center gap-sm">
-        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <button type="button" className="btn-back hide-desktop" onClick={() => navigate(-1)}>
           ← Back
         </button>
-        <Link to="/">Home</Link> &gt; <Link to="/shop">Shop</Link> &gt; {product.categoryId?.categoryName || 'Category'} &gt; <b>{product.productName}</b>
-      </div>
+        <Link to="/">Home</Link>
+        <span aria-hidden="true">/</span>
+        <Link to="/shop">Shop</Link>
+        {categoryObj && (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link to={`/shop?category=${encodeURIComponent(categoryObj._id)}`}>
+              {categoryObj.categoryName}
+            </Link>
+          </>
+        )}
+        <span aria-hidden="true">/</span>
+        <span className="breadcrumb-current">{product.productName}</span>
+      </nav>
 
       <div className="product-main">
         <div className="product-gallery">
-          <div className="thumbnail-list">
-            {product.productImages?.map((img: any) => (
-              <img 
-                key={img._id} 
-                src={img.url} 
-                alt="thumbnail" 
-                className={`thumbnail ${activeImage === img.url ? 'active' : ''}`}
-                onClick={() => { setActiveImage(img.url); setSelectedColor(img.colorId || selectedColor); }}
-              />
-            ))}
-          </div>
+          {product.productImages && product.productImages.length > 1 && (
+            <div className="thumbnail-list">
+              {product.productImages.map((img, idx) => (
+                <button
+                  key={img._id || `${img.url}-${idx}`}
+                  type="button"
+                  className={`thumbnail-btn${activeImage === img.url ? ' active' : ''}`}
+                  aria-label={`View product image ${idx + 1}`}
+                  onClick={() => {
+                    setActiveImage(img.url);
+                    if (img.colorId) setSelectedColor(img.colorId);
+                  }}
+                >
+                  <img
+                    src={img.url}
+                    alt={`${product.productName} view ${idx + 1}`}
+                    className={`thumbnail${activeImage === img.url ? ' active' : ''}`}
+                    onError={(e) => {
+                      e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="main-image-container">
-            <img src={activeImage || 'https://placehold.co/600x800'} alt={product.productName} className="main-image" />
+            <img
+              src={activeImage || FALLBACK_PRODUCT_IMAGE}
+              alt={product.productName}
+              className="main-image"
+              onError={(e) => {
+                e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+              }}
+            />
           </div>
         </div>
 
         <div className="product-info-details">
           <h1 className="product-title">{product.productName}</h1>
-          <div className="flex items-center">
-            <div className="flex">{renderStars(product.averageRatings)}</div>
-            <span className="rating-text">{product.averageRatings?.toFixed(1)}/5</span>
+
+          <div className="pd-rating-row">
+            <StarRating rating={product.averageRatings || 0} size={18} />
+            <span className="rating-text tabular-nums">
+              {(product.averageRatings || 0).toFixed(1)} / 5 ({sortedReviews.length} review
+              {sortedReviews.length !== 1 ? 's' : ''})
+            </span>
           </div>
-          <div className="product-price flex items-center gap-md">
-            {typeof currentPrice === 'number' ? `$${currentPrice}` : currentPrice}
-            {currentVariant && stock <= 0 && (
-              <span style={{ fontSize: '1rem', backgroundColor: 'var(--color-red-bg)', color: 'var(--color-red)', padding: '4px 12px', borderRadius: 'var(--radius-full)', fontWeight: 600 }}>
-                Out of Stock
-              </span>
+
+          <div className="product-price tabular-nums">
+            <span>{priceDisplay}</span>
+            {currentVariant && stock > 0 && stock <= 5 && (
+              <span className="pd-stock-pill low">Only {stock} left</span>
             )}
+            {currentVariant && stock <= 0 && <span className="pd-stock-pill out">Out of Stock</span>}
           </div>
-          
+
+          <p className="product-description-lead">{product.productDescription}</p>
+
           <hr className="divider" />
 
           {availableColors.length > 0 && (
             <div className="selector-group">
               <span className="selector-label">
-                {selectedColorName || 'Select Color'}
+                Color: <strong>{selectedColorName || 'Select'}</strong>
               </span>
               <div className="flex gap-sm flex-wrap">
-                {availableColors.map((color: any) => {
-                  const hasStock = product.variants?.some((v: any) => v.colorId?._id === color._id && v.stockQuantity > 0);
+                {availableColors.map((color) => {
+                  const hasStock = variants.some(
+                    (v) => getColorObj(v)?._id === color._id && v.stockQuantity > 0
+                  );
+                  const colorLabel = color.productColorName || color.colorName || 'Color';
+                  const isLight = isLightHexColor(color.hexCode);
                   return (
-                    <div 
-                      key={color._id} 
-                      className={`color-circle ${selectedColor === color._id ? 'active' : ''} ${!hasStock ? 'out-of-stock' : ''}`}
-                      style={{ backgroundColor: color.hexCode || 'black' }}
-                      onClick={() => {
-                        setSelectedColor(color._id);
-                      }}
-                      title={color.productColorName + (!hasStock ? ' (Out of stock)' : '')}
+                    <button
+                      key={color._id}
+                      type="button"
+                      className={`color-circle${selectedColor === color._id ? ' active' : ''}${!hasStock ? ' out-of-stock' : ''}`}
+                      style={{ backgroundColor: color.hexCode || '#0b0b0c' }}
+                      onClick={() => setSelectedColor(color._id)}
+                      aria-label={`${colorLabel}${!hasStock ? ' (Out of stock)' : ''}`}
+                      aria-pressed={selectedColor === color._id}
+                      title={`${colorLabel}${!hasStock ? ' (Out of stock)' : ''}`}
                     >
-                      {selectedColor === color._id && <span className="color-check">✓</span>}
-                    </div>
+                      {selectedColor === color._id && (
+                        <span
+                          className="color-check"
+                          style={{
+                            color: isLight ? '#0b0b0c' : '#ffffff',
+                            textShadow: isLight ? 'none' : '0 1px 2px rgba(0,0,0,0.45)',
+                          }}
+                        >
+                          ✓
+                        </span>
+                      )}
+                    </button>
                   );
                 })}
               </div>
             </div>
           )}
 
-          <hr className="divider" />
-
           {availableSizes.length > 0 && (
             <div className="selector-group">
-               <div className="flex justify-between items-center" style={{marginBottom: '16px'}}>
-                <span className="selector-label" style={{margin: 0}}>Choose Size</span>
-                <button 
-                  className="btn btn-outline btn-sm" 
+              <div className="selector-header-row">
+                <span className="selector-label">Choose Size</span>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
                   onClick={() => setShowSizeGuide(true)}
-                  style={{ fontSize: '0.8rem', padding: '4px 12px' }}
                 >
-                  Size Guide
+                  <Ruler size={14} aria-hidden="true" /> Size Guide
                 </button>
               </div>
               <div className="flex gap-sm flex-wrap">
-                {availableSizes.map((size: any) => {
-                  const variantForSize = product.variants?.find((v: any) => v.colorId?._id === selectedColor && v.sizeId?._id === size._id);
-                  const isAvailable = variantForSize && variantForSize.stockQuantity > 0;
-                  
+                {availableSizes.map((size) => {
+                  const variantForSize = variants.find(
+                    (v) => getColorObj(v)?._id === selectedColor && getSizeObj(v)?._id === size._id
+                  );
+                  const isAvailable = Boolean(variantForSize && variantForSize.stockQuantity > 0);
+
                   return (
-                    <button 
+                    <button
                       key={size._id}
-                      className={`size-btn ${selectedSize === size._id ? 'active' : ''} ${!isAvailable ? 'disabled' : ''}`}
-                      onClick={() => {
-                        setSelectedSize(size._id);
-                      }}
+                      type="button"
+                      className={`size-btn${selectedSize === size._id ? ' active' : ''}${!isAvailable ? ' disabled' : ''}`}
+                      aria-pressed={selectedSize === size._id}
+                      onClick={() => setSelectedSize(size._id)}
                     >
                       {size.sizeName}
                     </button>
@@ -326,147 +468,225 @@ const ProductDetails = () => {
             </div>
           )}
 
-          <hr className="divider" style={{ margin: '24px 0' }} />
-
-          <div className="add-to-cart-container" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <div className="add-to-cart-container">
             <div className="quantity-selector">
-              <button onClick={() => setQuantity(q => Math.max(1, q - 1))}><Minus size={20} /></button>
-              <span>{quantity}</span>
-              <button onClick={() => setQuantity(q => q + 1)} disabled={quantity >= stock}><Plus size={20} /></button>
+              <button
+                type="button"
+                aria-label="Decrease quantity"
+                disabled={quantity <= 1}
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              >
+                <Minus size={18} aria-hidden="true" />
+              </button>
+              <span className="tabular-nums" aria-live="polite">
+                {quantity}
+              </span>
+              <button
+                type="button"
+                aria-label="Increase quantity"
+                onClick={() => setQuantity((q) => q + 1)}
+                disabled={!currentVariant || quantity >= stock}
+              >
+                <Plus size={18} aria-hidden="true" />
+              </button>
             </div>
-            <button className="add-cart-btn" style={{ flex: 1 }} onClick={handleAddToCart} disabled={isButtonDisabled}>
+            <button
+              type="button"
+              className="add-cart-btn"
+              onClick={() => void handleAddToCart()}
+              disabled={isButtonDisabled}
+            >
+              <ShoppingBag size={18} aria-hidden="true" />
               {buttonText}
             </button>
           </div>
         </div>
       </div>
 
-      <div className="tabs-container">
-        <button className={`tab-btn ${activeTab === 'details' ? 'active' : ''}`} onClick={() => setActiveTab('details')}>Product Details</button>
-        <button className={`tab-btn ${activeTab === 'reviews' ? 'active' : ''}`} onClick={() => setActiveTab('reviews')}>Rating & Reviews</button>
-        <button className={`tab-btn ${activeTab === 'faqs' ? 'active' : ''}`} onClick={() => setActiveTab('faqs')}>FAQs</button>
+      {/* Information Tabs */}
+      <div className="tabs-container" role="tablist" aria-label="Product information">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'details'}
+          className={`tab-btn${activeTab === 'details' ? ' active' : ''}`}
+          onClick={() => setActiveTab('details')}
+        >
+          Product Details
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'reviews'}
+          className={`tab-btn${activeTab === 'reviews' ? ' active' : ''}`}
+          onClick={() => setActiveTab('reviews')}
+        >
+          Reviews ({sortedReviews.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'faqs'}
+          className={`tab-btn${activeTab === 'faqs' ? ' active' : ''}`}
+          onClick={() => setActiveTab('faqs')}
+        >
+          Care & FAQs
+        </button>
       </div>
 
-      <div className="tab-content-section" style={{ minHeight: '300px' }}>
+      <div className="tab-content-section">
         {activeTab === 'details' && (
-          <div className="product-details-content fade-in">
-            <h2 style={{ marginBottom: '16px', fontSize: '1.5rem', fontWeight: 700 }}>About this Product</h2>
-            <p className="product-description" style={{ fontSize: '1.1rem' }}>
-              {product.productDescription}
-            </p>
+          <div className="product-details-content animate-fade-in" role="tabpanel">
+            <h2 className="pd-tab-heading">About This Garment</h2>
+            <p className="product-description">{product.productDescription}</p>
           </div>
         )}
 
         {activeTab === 'reviews' && (
-          <div className="reviews-section fade-in" style={{ marginTop: 0 }}>
-        <div className="flex justify-between items-center flex-wrap gap-md" style={{ marginBottom: '24px' }}>
-          <h2 className="flex items-center gap-sm">All Reviews <span className="rating-text">({product.reviews?.length || 0})</span></h2>
-          <div className="flex gap-sm flex-wrap">
-             <button className="btn btn-outline" style={{ borderRadius: '62px', padding: '12px 16px' }}>
-               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 12C7.10457 12 8 11.1046 8 10C8 8.89543 7.10457 8 6 8C4.89543 8 4 8.89543 4 10C4 11.1046 4.89543 12 6 12Z" fill="black"/><path d="M18 16C16.8954 16 16 16.8954 16 18C16 19.1046 16.8954 20 18 20C19.1046 20 20 19.1046 20 18C20 16.8954 19.1046 16 18 16Z" fill="black"/><path d="M12 21V18" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M12 16V3" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M6 8V3" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M6 21V12" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M18 21V20" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M18 16V3" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-             </button>
-             <button className="btn btn-outline" style={{ borderRadius: '62px', padding: '12px 24px', fontWeight: 500 }}>Latest ∨</button>
-             {user ? (
-               canReview ? (
-                 <button className="btn btn-primary" style={{ borderRadius: '62px', padding: '12px 24px' }} onClick={() => setShowReviewForm(!showReviewForm)}>
-                   {showReviewForm ? 'Cancel Review' : 'Write a Review'}
-                 </button>
-               ) : (
-                 <span style={{ fontSize: '0.9rem', color: 'var(--color-gray-500)', fontStyle: 'italic', display: 'flex', alignItems: 'center' }}>
-                   Only verified buyers can review
-                 </span>
-               )
-             ) : (
-               <button className="btn btn-primary" style={{ borderRadius: '62px', padding: '12px 24px' }} onClick={() => navigate('/auth/login')}>
-                 Login to Review
-               </button>
-             )}
-          </div>
-        </div>
-
-        {showReviewForm && canReview && (
-          <form onSubmit={handleAddReview} className="review-form">
-            <h4 style={{ marginBottom: '16px', fontSize: '1.25rem', fontWeight: 700 }}>Write Your Review</h4>
-            <div className="input-group">
-              <label className="label">Rating</label>
-              <select
-                className="input"
-                value={newReview.rating}
-                onChange={e => setNewReview({...newReview, rating: Number(e.target.value)})}
-                style={{ width: 'auto', minWidth: '140px' }}
-              >
-                {[5,4,3,2,1].map(n => <option key={n} value={n}>{n} Star{n > 1 ? 's' : ''}</option>)}
-              </select>
-            </div>
-            <div className="input-group">
-              <label className="label">Review</label>
-              <textarea
-                className="input"
-                value={newReview.reviewDetail}
-                onChange={e => setNewReview({...newReview, reviewDetail: e.target.value})}
-                placeholder="Share your thoughts about this product..."
-                required
-                rows={4}
-              />
-            </div>
-            <div className="flex gap-sm">
-              <button type="submit" className="btn btn-primary">Submit Review</button>
-              <button type="button" className="btn btn-outline" onClick={() => setShowReviewForm(false)}>Cancel</button>
-            </div>
-          </form>
-        )}
-
-        <div className="grid grid-cols-2 gap-lg" style={{ marginTop: '24px' }}>
-          {product.reviews && product.reviews.length > 0 ? (
-            product.reviews.map((review: any) => (
-              <div key={review._id} className="review-card">
-                <div className="flex justify-between items-start" style={{ marginBottom: '16px' }}>
-                  <div className="flex gap-xs">{renderStars(review.rating)}</div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
-                  <h4 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700 }}>{review.userId?.userName || 'Anonymous'}</h4>
-                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M10 0C4.48 0 0 4.48 0 10C0 15.52 4.48 20 10 20C15.52 20 20 15.52 20 10C20 4.48 15.52 0 10 0ZM8 15L3 10L4.41 8.59L8 12.17L15.59 4.58L17 6L8 15Z" fill="#01AB31"/></svg>
-                </div>
-                <p style={{ color: 'var(--color-gray-500)', marginBottom: '24px' }}>"{review.reviewDetail}"</p>
-                <span style={{ color: 'var(--color-gray-500)', fontWeight: 500 }}>Posted on {new Date(review.createdAt).toLocaleDateString()}</span>
+          <div className="pd-reviews-panel animate-fade-in" role="tabpanel">
+            <div className="pd-reviews-header">
+              <h2 className="pd-tab-heading">
+                Verified Reviews <span className="rating-text">({sortedReviews.length})</span>
+              </h2>
+              <div className="flex gap-sm flex-wrap items-center">
+                <select
+                  aria-label="Sort reviews"
+                  className="input pd-review-sort"
+                  value={reviewSort}
+                  onChange={(e) => setReviewSort(e.target.value as 'latest' | 'highest' | 'lowest')}
+                >
+                  <option value="latest">Latest</option>
+                  <option value="highest">Highest Rated</option>
+                  <option value="lowest">Lowest Rated</option>
+                </select>
+                {user ? (
+                  canReview ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => setShowReviewForm((s) => !s)}
+                    >
+                      {showReviewForm ? 'Cancel Review' : 'Write a Review'}
+                    </button>
+                  ) : (
+                    <span className="pd-buyer-note">Only verified buyers can review</span>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => navigate('/auth/login')}
+                  >
+                    Sign In to Review
+                  </button>
+                )}
               </div>
-            ))
-          ) : (
-            <p style={{ color: 'var(--color-gray-500)' }}>No reviews yet.</p>
-          )}
-        </div>
-        
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '40px' }}>
-          <button className="btn btn-outline" style={{ borderRadius: '62px', padding: '16px 40px', border: '1px solid var(--color-gray-200)' }} onClick={() => {
-              import('react-hot-toast').then(({ toast }) => toast('Coming soon: Pagination for reviews'));
-          }}>Load More Reviews</button>
-        </div>
-      </div>
-      )}
+            </div>
 
-      {activeTab === 'faqs' && (
-          <div className="faqs-content fade-in">
-            <h2 style={{ marginBottom: '24px', fontSize: '1.5rem', fontWeight: 700 }}>Frequently Asked Questions</h2>
-            <div className="faq-item" style={{ marginBottom: '16px', borderBottom: '1px solid var(--color-gray-100)', paddingBottom: '16px' }}>
-              <h4 style={{ fontWeight: 600, fontSize: '1.1rem', marginBottom: '8px' }}>What is the return policy?</h4>
-              <p style={{ color: 'var(--color-gray-500)' }}>You can return any unused item in its original condition within 30 days of delivery.</p>
+            {showReviewForm && canReview && (
+              <form onSubmit={handleAddReview} className="review-form">
+                <h3 className="pd-review-form-title">Write Your Review</h3>
+                <div className="input-group">
+                  <label htmlFor="review-rating" className="label">Rating</label>
+                  <select
+                    id="review-rating"
+                    className="input pd-rating-select"
+                    value={newReview.rating}
+                    onChange={(e) => setNewReview({ ...newReview, rating: Number(e.target.value) })}
+                  >
+                    {[5, 4, 3, 2, 1].map((n) => (
+                      <option key={n} value={n}>
+                        {n} Star{n > 1 ? 's' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="input-group">
+                  <label htmlFor="review-detail" className="label">Review</label>
+                  <textarea
+                    id="review-detail"
+                    className="input"
+                    value={newReview.reviewDetail}
+                    onChange={(e) => setNewReview({ ...newReview, reviewDetail: e.target.value })}
+                    placeholder="Share your experience with fit, fabric, and finish..."
+                    required
+                    rows={4}
+                  />
+                </div>
+                <div className="flex gap-sm">
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    Publish Review
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setShowReviewForm(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="pd-reviews-grid">
+              {sortedReviews.length > 0 ? (
+                sortedReviews.slice(0, visibleReviewCount).map((review: Review) => {
+                  const reviewerName =
+                    typeof review.userId === 'object' && review.userId !== null
+                      ? review.userId.userName
+                      : 'Verified Buyer';
+                  return (
+                    <article key={review._id} className="pd-review-card">
+                      <StarRating rating={review.rating} size={16} />
+                      <div className="pd-reviewer-row">
+                        <h3>{reviewerName}</h3>
+                        <CheckCircle2 size={16} className="pd-verified-icon" aria-label="Verified Buyer" />
+                      </div>
+                      <p className="pd-review-body">"{review.reviewDetail}"</p>
+                      <span className="pd-review-date">
+                        Posted {new Date(review.createdAt).toLocaleDateString()}
+                      </span>
+                    </article>
+                  );
+                })
+              ) : (
+                <p className="pd-empty-reviews">No reviews yet for this product.</p>
+              )}
             </div>
-            <div className="faq-item" style={{ marginBottom: '16px', borderBottom: '1px solid var(--color-gray-100)', paddingBottom: '16px' }}>
-              <h4 style={{ fontWeight: 600, fontSize: '1.1rem', marginBottom: '8px' }}>How do I track my order?</h4>
-              <p style={{ color: 'var(--color-gray-500)' }}>Once your order ships, we'll send you an email with tracking details. You can also view your order status in your dashboard.</p>
-            </div>
-            <div className="faq-item" style={{ marginBottom: '16px', borderBottom: '1px solid var(--color-gray-100)', paddingBottom: '16px' }}>
-              <h4 style={{ fontWeight: 600, fontSize: '1.1rem', marginBottom: '8px' }}>Are the materials sustainably sourced?</h4>
-              <p style={{ color: 'var(--color-gray-500)' }}>We are committed to sustainability and work with certified suppliers to ensure ethical material sourcing.</p>
+
+            {sortedReviews.length > visibleReviewCount && (
+              <div className="pd-load-more">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setVisibleReviewCount((c) => c + REVIEWS_PAGE_SIZE)}
+                >
+                  Load More Reviews
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'faqs' && (
+          <div className="faqs-content animate-fade-in" role="tabpanel">
+            <h2 className="pd-tab-heading">Care & Frequently Asked Questions</h2>
+            <div className="faq-list">
+              {PRODUCT_FAQS.map((item) => (
+                <details key={item.q} className="faq-accordion">
+                  <summary className="faq-summary">
+                    <span>{item.q}</span>
+                    <ChevronDown size={18} className="faq-chevron" aria-hidden="true" />
+                  </summary>
+                  <p className="faq-answer">{item.a}</p>
+                </details>
+              ))}
             </div>
           </div>
         )}
       </div>
 
-      <SizeChartModal 
-        isOpen={showSizeGuide}
-        onClose={() => setShowSizeGuide(false)}
-      />
+      <SizeChartModal isOpen={showSizeGuide} onClose={() => setShowSizeGuide(false)} />
     </div>
   );
 };

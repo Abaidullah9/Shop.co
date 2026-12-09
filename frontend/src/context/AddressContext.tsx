@@ -1,9 +1,18 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  type ReactNode,
+} from 'react';
+import type { ShippingAddress } from '@shared/types';
 import api from '../services/api';
 import { useAuth } from './AuthContext';
 
 interface AddressContextType {
-  addresses: any[];
+  addresses: ShippingAddress[];
   loading: boolean;
   fetchAddresses: () => Promise<void>;
 }
@@ -11,40 +20,47 @@ interface AddressContextType {
 const AddressContext = createContext<AddressContextType | undefined>(undefined);
 
 export const AddressProvider = ({ children }: { children: ReactNode }) => {
-  const [addresses, setAddresses] = useState<any[]>([]);
+  const [addresses, setAddresses] = useState<ShippingAddress[]>([]);
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
 
-  const fetchAddresses = useCallback(async () => {
-    if (!user) {
-      setAddresses([]);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await api.get('/shipping-addresses');
-      setAddresses(res.data.data || []);
-    } catch (err) {
-      console.error('Failed to fetch addresses', err);
-      setAddresses([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
+  const fetchAddresses = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!user) {
+        setAddresses([]);
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await api.get('/shipping-addresses', { signal });
+        setAddresses(res.data.data || []);
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'CanceledError') return;
+        setAddresses([]);
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [user]
+  );
 
   useEffect(() => {
-    fetchAddresses();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+    const controller = new AbortController();
+    void fetchAddresses(controller.signal);
+    return () => controller.abort();
+  }, [fetchAddresses]);
 
-  return (
-    <AddressContext.Provider value={{ addresses, loading, fetchAddresses }}>
-      {children}
-    </AddressContext.Provider>
+  const value = useMemo(
+    () => ({ addresses, loading, fetchAddresses }),
+    [addresses, loading, fetchAddresses]
   );
+
+  return <AddressContext.Provider value={value}>{children}</AddressContext.Provider>;
 };
 
-// eslint-disable-next-line react-refresh/only-export-components
+// oxlint-disable-next-line react/only-export-components
 export const useAddress = () => {
   const context = useContext(AddressContext);
   if (context === undefined) {

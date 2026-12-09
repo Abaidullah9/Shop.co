@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 import './Auth.css';
@@ -10,7 +11,7 @@ const Register = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  
+
   const { login } = useAuth();
   const navigate = useNavigate();
 
@@ -21,75 +22,94 @@ const Register = () => {
 
     try {
       const response = await api.post('/users', {
-        userName: name,
-        userEmail: email,
-        userPassword: password
+        userName: name.trim(),
+        userEmail: email.trim(),
+        userPassword: password,
       });
-      
-      // Backend sets httpOnly auth cookies automatically.
-      // Update the auth context with the returned user data.
+
       const userData = response.data?.data;
       if (userData) {
         login(userData);
       }
       navigate('/');
     } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } } };
-      setError(error.response?.data?.message || 'Failed to register. Please try again.');
+      const axiosErr = err as { response?: { data?: { message?: string } } };
+      setError(axiosErr.response?.data?.message || 'Failed to create account. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-page container">
-      <div style={{ marginBottom: '16px' }}>
-        <Link to="/" style={{ color: 'var(--color-gray-500)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-          ← Back to Store
+    <div className="auth-page">
+      <div className="auth-back-row">
+        <Link to="/" className="auth-back-link">
+          <ArrowLeft size={16} aria-hidden="true" /> Back to Store
         </Link>
       </div>
+
       <div className="auth-card">
-        <h2 className="auth-title">Create Account</h2>
-        <p style={{ textAlign: 'center', color: 'var(--color-gray-500)', marginBottom: '28px', fontSize: '0.95rem' }}>
-          Join SHOP.CO and start shopping today
-        </p>
+        <h1 className="auth-title">Create Account</h1>
+        <p className="auth-subtitle">Join SHOP.CO for faster checkout and order tracking</p>
 
-        {error && <div className="auth-error">⚠ {error}</div>}
-        
-        <form onSubmit={handleSubmit} className="auth-form flex flex-col">
-          <input
-            type="text"
-            placeholder="Full Name"
-            className="input auth-input"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-          <input
-            type="email"
-            placeholder="Email Address"
-            className="input auth-input"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password (min 6 characters)"
-            className="input auth-input"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={6}
-          />
+        {error && (
+          <div className="auth-error" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
 
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? 'Creating Account...' : 'Sign Up'}
+        <form onSubmit={handleSubmit} className="auth-form">
+          <div className="input-group">
+            <label htmlFor="reg-name" className="label">Full Name</label>
+            <input
+              id="reg-name"
+              type="text"
+              autoComplete="name"
+              placeholder="Alex Morgan"
+              className="input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="input-group">
+            <label htmlFor="reg-email" className="label">Email Address</label>
+            <input
+              id="reg-email"
+              type="email"
+              autoComplete="email"
+              placeholder="name@example.com"
+              className="input"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="input-group">
+            <label htmlFor="reg-password" className="label">Password</label>
+            <input
+              id="reg-password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="At least 6 characters"
+              className="input"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              minLength={6}
+            />
+          </div>
+
+          <button type="submit" className="btn btn-primary auth-submit-btn" disabled={loading}>
+            {loading ? 'Creating Account...' : 'Create Account'}
           </button>
         </form>
 
         <p className="auth-footer">
-          Already have an account? <Link to="/auth/login">Log In</Link>
+          Already have an account? <Link to="/auth/login">Sign In</Link>
         </p>
       </div>
     </div>

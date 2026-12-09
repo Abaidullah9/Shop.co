@@ -1,47 +1,48 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import type { Color, Product, ProductVariant, Size } from '@shared/types';
 import api from '../../services/api';
+import Modal from '../../components/Modal';
 
 const AdminProductVariants = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [product, setProduct] = useState<any>(null);
+  const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
+  const [deleteVariantTarget, setDeleteVariantTarget] = useState<ProductVariant | null>(null);
 
-  // For the new variant form
-  const [colors, setColors] = useState<any[]>([]);
-  const [sizes, setSizes] = useState<any[]>([]);
+  const [colors, setColors] = useState<Color[]>([]);
+  const [sizes, setSizes] = useState<Size[]>([]);
   const [newVariant, setNewVariant] = useState({
     colorId: '',
     sizeId: '',
     sku: '',
     variantPrice: '',
     stockQuantity: '',
-    isActive: true
+    isActive: true,
   });
 
-  const fetchProductAndVariants = async () => {
+  const fetchProductAndVariants = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get(`/products/${id}`);
       setProduct(res.data.data);
-    } catch (error) {
-      console.error('Failed to fetch product', error);
+    } catch {
+      toast.error('Failed to load product variants');
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
-    fetchProductAndVariants();
-    
-    // Fetch attributes for the dropdowns
-    api.get('/colors').then(res => setColors(res.data.data)).catch(() => {});
-    api.get('/sizes').then(res => setSizes(res.data.data)).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+    void fetchProductAndVariants();
+    const controller = new AbortController();
+    api.get('/colors', { signal: controller.signal }).then((res) => setColors(res.data.data || [])).catch(() => {});
+    api.get('/sizes', { signal: controller.signal }).then((res) => setSizes(res.data.data || [])).catch(() => {});
+    return () => controller.abort();
+  }, [fetchProductAndVariants]);
 
   const handleAddVariant = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,43 +51,59 @@ const AdminProductVariants = () => {
         ...newVariant,
         productId: id,
         variantPrice: Number(newVariant.variantPrice),
-        stockQuantity: Number(newVariant.stockQuantity)
+        stockQuantity: Number(newVariant.stockQuantity),
       });
-      toast.success('Variant added successfully');
+      toast.success('Variant added');
       setNewVariant({ colorId: '', sizeId: '', sku: '', variantPrice: '', stockQuantity: '', isActive: true });
-      fetchProductAndVariants();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to add variant');
+      await fetchProductAndVariants();
+    } catch (error: unknown) {
+      const axiosErr = error as { response?: { data?: { message?: string } } };
+      toast.error(axiosErr.response?.data?.message || 'Failed to add variant');
     }
   };
 
-  const handleDeleteVariant = async (variantId: string) => {
-    if (!window.confirm('Delete this variant?')) return;
+  const executeDeleteVariant = async () => {
+    if (!deleteVariantTarget) return;
+    const vid = deleteVariantTarget._id;
+    setDeleteVariantTarget(null);
     try {
-      await api.delete(`/productVariants/${variantId}`);
-      fetchProductAndVariants();
-    } catch (error) {
-      console.error(error);
+      await api.delete(`/productVariants/${vid}`);
+      toast.success('Variant deleted');
+      await fetchProductAndVariants();
+    } catch {
       toast.error('Failed to delete variant');
     }
   };
 
-  if (loading) return <div>Loading variants...</div>;
-  if (!product) return <div>Product not found</div>;
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-md" aria-busy="true" aria-label="Loading variants">
+        <div className="skeleton" style={{ height: '36px', width: '260px' }} />
+        <div className="skeleton" style={{ height: '280px' }} />
+      </div>
+    );
+  }
+
+  if (!product) {
+    return <div className="admin-card empty-state">Product not found.</div>;
+  }
 
   return (
-    <div className="admin-variants" style={{ position: 'relative' }}>
-      <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+    <div className="admin-variants">
+      <div className="admin-page-header">
         <div className="flex items-center gap-md">
-          <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
-            ← Back
+          <button type="button" className="btn-back" onClick={() => navigate('/admin/products')}>
+            ← Products
           </button>
-          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Variants for {product?.productName}</h1>
+          <div>
+            <h1 className="admin-page-title">{product.productName}</h1>
+            <p className="admin-page-sub">Manage SKUs, pricing, and inventory levels by color and size.</p>
+          </div>
         </div>
       </div>
-      <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        {/* Existing Variants Table */}
-        <div className="admin-table-wrapper" style={{ flex: 2, minWidth: '300px' }}>
+
+      <div className="admin-split-layout">
+        <div className="admin-table-wrapper">
           <table className="admin-table">
             <thead>
               <tr>
@@ -100,71 +117,73 @@ const AdminProductVariants = () => {
               </tr>
             </thead>
             <tbody>
-              {product.variants?.map((variant: any) => (
-                <tr key={variant._id}>
-                  <td>{variant.sku}</td>
-                  <td>{variant.colorId?.productColorName || 'N/A'}</td>
-                  <td>{variant.sizeId?.sizeName || 'N/A'}</td>
-                  <td>${variant.variantPrice}</td>
-                  <td>
-                    <input 
-                      type="number" 
-                      min="0"
-                      defaultValue={variant.stockQuantity}
-                      onBlur={async (e) => {
-                        const newQty = parseInt(e.target.value, 10);
-                        if (isNaN(newQty) || newQty < 0 || newQty === variant.stockQuantity) return;
-                        try {
-                          await api.put(`/productVariants/${variant._id}`, { stockQuantity: newQty });
-                          toast.success('Stock updated');
-                          fetchProductAndVariants();
-                        } catch (error) {
-                          console.error(error);
-                          toast.error('Failed to update stock');
-                          e.target.value = String(variant.stockQuantity); // Revert
-                        }
-                      }}
-                      style={{ 
-                        width: '70px', 
-                        padding: '6px 8px',
-                        border: '1px solid var(--color-gray-300)',
-                        borderRadius: '8px',
-                        fontSize: '0.875rem',
-                        textAlign: 'center',
-                        outline: 'none'
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <button 
-                      onClick={async () => {
-                        try {
-                          await api.patch(`/productVariants/${variant._id}/status`, { status: !variant.isActive });
-                          fetchProductAndVariants();
-                        } catch (error) {
-                          console.error(error);
-                          toast.error('Failed to update status');
-                        }
-                      }}
-                      style={{ 
-                        padding: '4px 12px', 
-                        borderRadius: '40px', 
-                        fontSize: '0.875rem', 
-                        backgroundColor: variant.isActive ? '#d1fae5' : '#fee2e2', 
-                        color: variant.isActive ? '#10b981' : '#ef4444',
-                        border: 'none',
-                        cursor: 'pointer'
-                      }}>
-                      {variant.isActive ? 'Active' : 'Inactive'}
-                    </button>
-                  </td>
-                  <td>
-                    <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }} onClick={() => handleDeleteVariant(variant._id)}>
-                      <Trash2 size={16} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {(product.variants || []).map((variant: ProductVariant) => {
+                const colorName =
+                  typeof variant.colorId === 'object' && variant.colorId !== null
+                    ? variant.colorId.productColorName || variant.colorId.colorName || 'N/A'
+                    : 'N/A';
+                const sizeName =
+                  typeof variant.sizeId === 'object' && variant.sizeId !== null
+                    ? variant.sizeId.sizeName
+                    : 'N/A';
+
+                return (
+                  <tr key={variant._id}>
+                    <td className="font-mono" style={{ fontSize: '0.8rem' }}>{variant.sku}</td>
+                    <td>{colorName}</td>
+                    <td>{sizeName}</td>
+                    <td className="tabular-nums" style={{ fontWeight: 600 }}>${Number(variant.variantPrice).toFixed(2)}</td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        aria-label={`Stock quantity for SKU ${variant.sku}`}
+                        defaultValue={variant.stockQuantity}
+                        onBlur={async (e) => {
+                          const newQty = parseInt(e.target.value, 10);
+                          if (Number.isNaN(newQty) || newQty < 0 || newQty === variant.stockQuantity) return;
+                          try {
+                            await api.put(`/productVariants/${variant._id}`, { stockQuantity: newQty });
+                            toast.success('Stock updated');
+                            await fetchProductAndVariants();
+                          } catch {
+                            toast.error('Failed to update stock');
+                            e.target.value = String(variant.stockQuantity);
+                          }
+                        }}
+                        className="input tabular-nums"
+                        style={{ width: '78px', padding: '6px 8px', minHeight: '34px', textAlign: 'center' }}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`admin-pill ${variant.isActive ? 'active' : 'inactive'}`}
+                        onClick={async () => {
+                          try {
+                            await api.patch(`/productVariants/${variant._id}/status`, { status: !variant.isActive });
+                            await fetchProductAndVariants();
+                          } catch {
+                            toast.error('Failed to update status');
+                          }
+                        }}
+                      >
+                        {variant.isActive ? 'Active' : 'Inactive'}
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="admin-icon-btn danger"
+                        aria-label={`Delete variant ${variant.sku}`}
+                        onClick={() => setDeleteVariantTarget(variant)}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
               {(!product.variants || product.variants.length === 0) && (
                 <tr>
                   <td colSpan={7} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
@@ -176,47 +195,113 @@ const AdminProductVariants = () => {
           </table>
         </div>
 
-        {/* Add New Variant Form */}
-        <div style={{ flex: 1, backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '12px', border: '1px solid var(--color-gray-100)' }}>
-          <h3 style={{ marginBottom: '16px' }}><Plus size={20} style={{ verticalAlign: 'middle' }}/> Add Variant</h3>
+        <div className="admin-card">
+          <h2 className="admin-card-title">
+            <Plus size={18} aria-hidden="true" /> Add Variant
+          </h2>
           <form onSubmit={handleAddVariant}>
-            <div className="input-group" style={{ marginBottom: '12px' }}>
-              <label className="label">SKU *</label>
-              <input type="text" className="input" value={newVariant.sku} onChange={e => setNewVariant({...newVariant, sku: e.target.value})} required />
+            <div className="input-group">
+              <label htmlFor="var-sku" className="label">SKU *</label>
+              <input
+                id="var-sku"
+                type="text"
+                className="input"
+                value={newVariant.sku}
+                onChange={(e) => setNewVariant({ ...newVariant, sku: e.target.value })}
+                required
+              />
             </div>
-            
-            <div className="flex gap-sm" style={{ marginBottom: '12px' }}>
-              <div className="input-group" style={{ flex: 1 }}>
-                <label className="label">Color *</label>
-                <select className="input" value={newVariant.colorId} onChange={e => setNewVariant({...newVariant, colorId: e.target.value})} required>
+
+            <div className="admin-form-row">
+              <div className="input-group">
+                <label htmlFor="var-color" className="label">Color *</label>
+                <select
+                  id="var-color"
+                  className="input"
+                  value={newVariant.colorId}
+                  onChange={(e) => setNewVariant({ ...newVariant, colorId: e.target.value })}
+                  required
+                >
                   <option value="">Select</option>
-                  {colors.map(c => <option key={c._id} value={c._id}>{c.productColorName}</option>)}
+                  {colors.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.productColorName || c.colorName}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div className="input-group" style={{ flex: 1 }}>
-                <label className="label">Size *</label>
-                <select className="input" value={newVariant.sizeId} onChange={e => setNewVariant({...newVariant, sizeId: e.target.value})} required>
+              <div className="input-group">
+                <label htmlFor="var-size" className="label">Size *</label>
+                <select
+                  id="var-size"
+                  className="input"
+                  value={newVariant.sizeId}
+                  onChange={(e) => setNewVariant({ ...newVariant, sizeId: e.target.value })}
+                  required
+                >
                   <option value="">Select</option>
-                  {sizes.map(s => <option key={s._id} value={s._id}>{s.sizeName}</option>)}
+                  {sizes.map((s) => (
+                    <option key={s._id} value={s._id}>
+                      {s.sizeName}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
 
-            <div className="flex gap-sm" style={{ marginBottom: '24px' }}>
-              <div className="input-group" style={{ flex: 1 }}>
-                <label className="label">Price ($) *</label>
-                <input type="number" className="input" min="0" step="0.01" value={newVariant.variantPrice} onChange={e => setNewVariant({...newVariant, variantPrice: e.target.value})} required />
+            <div className="admin-form-row">
+              <div className="input-group">
+                <label htmlFor="var-price" className="label">Price ($) *</label>
+                <input
+                  id="var-price"
+                  type="number"
+                  className="input"
+                  min="0"
+                  step="0.01"
+                  value={newVariant.variantPrice}
+                  onChange={(e) => setNewVariant({ ...newVariant, variantPrice: e.target.value })}
+                  required
+                />
               </div>
-              <div className="input-group" style={{ flex: 1 }}>
-                <label className="label">Stock *</label>
-                <input type="number" className="input" min="0" value={newVariant.stockQuantity} onChange={e => setNewVariant({...newVariant, stockQuantity: e.target.value})} required />
+              <div className="input-group">
+                <label htmlFor="var-stock" className="label">Stock *</label>
+                <input
+                  id="var-stock"
+                  type="number"
+                  className="input"
+                  min="0"
+                  value={newVariant.stockQuantity}
+                  onChange={(e) => setNewVariant({ ...newVariant, stockQuantity: e.target.value })}
+                  required
+                />
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Save Variant</button>
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+              Save Variant
+            </button>
           </form>
         </div>
       </div>
+
+      <Modal
+        isOpen={Boolean(deleteVariantTarget)}
+        onClose={() => setDeleteVariantTarget(null)}
+        title="Delete Variant?"
+        maxWidth="380px"
+      >
+        <p style={{ color: 'var(--color-gray-600)', fontSize: '0.9rem', marginBottom: '22px' }}>
+          Remove SKU <strong className="font-mono">{deleteVariantTarget?.sku}</strong> from this product?
+        </p>
+        <div className="flex gap-sm">
+          <button type="button" className="btn btn-danger flex-1" onClick={() => void executeDeleteVariant()}>
+            Delete
+          </button>
+          <button type="button" className="btn btn-outline flex-1" onClick={() => setDeleteVariantTarget(null)}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 };

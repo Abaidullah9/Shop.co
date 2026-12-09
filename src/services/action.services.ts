@@ -1,7 +1,7 @@
 import { StatusCode } from "../utils/helper/constants/enum";
 import { AppError } from "../utils/helper/AppError";
 import actionModel from "../models/action.model";
-import { CreateActionDto } from "../utils/dtos/dtos/action.dto";
+import { CreateActionDto } from "../utils/dtos/action.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
 
 const addAction = async (actionData: CreateActionDto) => {

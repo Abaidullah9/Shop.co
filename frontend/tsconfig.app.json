@@ -4,7 +4,8 @@
     "target": "es2023",
     "lib": [
       "ES2023",
-      "DOM"
+      "DOM",
+      "DOM.Iterable"
     ],
     "module": "esnext",
     "types": [
@@ -19,13 +20,13 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
-    /* Linting */
+    /* Linting & Strictness */
+    "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
     /* Path Aliases */
-    "baseUrl": ".",
     "paths": {
       "@shared/*": [
         "../shared/src/*"
@@ -34,6 +35,6 @@
   },
   "include": [
     "src",
-    "../shared/src"
+    "../shared/src/types.ts"
   ]
 }

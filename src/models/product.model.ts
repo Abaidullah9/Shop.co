@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import slugify from "slugify";
 import { DressStyle } from "../utils/helper/constants/enum";
 import { MESSAGES } from "../utils/helper/constants/messages";
 
@@ -28,12 +29,12 @@ const productSchema = new mongoose.Schema(
         productImages: [
             {
                 url: { type: String, required: true },
-                colorId : {type : mongoose.Schema.Types.ObjectId, ref : 'Color'},
+                colorId: { type: mongoose.Schema.Types.ObjectId, ref: "Color" },
                 isPrimary: { type: Boolean, default: false },
             },
         ],
-        categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true },
-        brandId: { type: mongoose.Schema.Types.ObjectId, ref: 'Brand', required: true },
+        categoryId: { type: mongoose.Schema.Types.ObjectId, ref: "Category", required: true },
+        brandId: { type: mongoose.Schema.Types.ObjectId, ref: "Brand", required: true },
         averageRatings: { type: Number, default: 0 },
         ratingCount: { type: Number, default: 0 },
         productDescription: { type: String, required: [true, MESSAGES.PRODUCT_DESCRIPTION_IS_REQUIRED] },
@@ -47,31 +48,38 @@ const productSchema = new mongoose.Schema(
     { timestamps: true, optimisticConcurrency: true }
 );
 
-import slugify from 'slugify';
+export const generateUniqueProductSlug = async (
+    ProductModel: mongoose.Model<IProduct>,
+    productName: string,
+    excludeId?: mongoose.Types.ObjectId | string
+): Promise<string> => {
+    const baseSlug = slugify(productName, { lower: true, strict: true }) || "product";
+    let slug = baseSlug;
+    let counter = 1;
 
-productSchema.pre('save', async function () {
-    if (this.isModified('productName')) {
-        let baseSlug = slugify(this.productName, { lower: true, strict: true });
-        let slug = baseSlug;
-        let counter = 1;
-        
-        // Loop to find a unique slug
-        // Note: this.constructor returns the model
-        const ProductModel = this.constructor as mongoose.Model<any>;
-        while (await ProductModel.exists({ slug, _id: { $ne: this._id } })) {
-            slug = `${baseSlug}-${counter}`;
-            counter++;
-        }
-        this.slug = slug;
+    while (
+        await ProductModel.exists(
+            excludeId ? { slug, _id: { $ne: excludeId } } : { slug }
+        )
+    ) {
+        slug = `${baseSlug}-${counter}`;
+        counter++;
+    }
+    return slug;
+};
+
+productSchema.pre("save", async function () {
+    if (this.isModified("productName")) {
+        const ProductModel = this.constructor as mongoose.Model<IProduct>;
+        this.slug = await generateUniqueProductSlug(ProductModel, this.productName, this._id);
     }
 });
 
 // Search and Performance Indexes
-productSchema.index({ productName: 'text', productDescription: 'text' });
-
+productSchema.index({ productName: "text", productDescription: "text" });
 productSchema.index({ categoryId: 1 });
 productSchema.index({ brandId: 1 });
 productSchema.index({ isActive: 1, isDeleted: 1 });
 productSchema.index({ createdAt: -1 });
 
-export default mongoose.model<IProduct>('Product', productSchema);
+export default mongoose.model<IProduct>("Product", productSchema);

@@ -3,7 +3,7 @@ import productModel from "../models/product.model";
 import colorModel from "../models/color.model";
 import sizeModel from "../models/size.model";
 
-import { CreateProductVariantDto } from "../utils/dtos/dtos/productVariant.dto";
+import { CreateProductVariantDto } from "../utils/dtos/productVariant.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { AppError } from "../utils/helper/AppError";
 import { StatusCode } from "../utils/helper/constants/enum";

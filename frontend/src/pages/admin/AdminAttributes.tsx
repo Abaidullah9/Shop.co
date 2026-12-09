@@ -1,258 +1,364 @@
-import { useState, useEffect } from 'react';
-import { Plus, Trash2, Edit, X, Save } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Plus, Trash2, Edit, Save } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import api from '../../services/api';
+import Modal from '../../components/Modal';
+
+type AttributeTab = 'categories' | 'brands' | 'colors' | 'sizes';
+
+const SINGULAR_LABELS: Record<AttributeTab, string> = {
+  categories: 'Category',
+  brands: 'Brand',
+  colors: 'Color',
+  sizes: 'Size',
+};
+
+interface AttributeItem {
+  _id: string;
+  categoryName?: string;
+  categoryImage?: string;
+  brandName?: string;
+  productColorName?: string;
+  hexCode?: string;
+  sizeName?: string;
+  totalProducts?: number;
+}
 
 const AdminAttributes = () => {
-  const [activeTab, setActiveTab] = useState<'categories' | 'brands' | 'colors' | 'sizes'>('categories');
-  const [items, setItems] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<AttributeTab>('categories');
+  const [items, setItems] = useState<AttributeItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [newItem, setNewItem] = useState('');
   const [categoryImage, setCategoryImage] = useState('');
-  const [hexCode, setHexCode] = useState('#000000');
+  const [hexCode, setHexCode] = useState('#0b0b0c');
   const [error, setError] = useState('');
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [editingItem, setEditingItem] = useState<AttributeItem | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editHex, setEditHex] = useState('#0b0b0c');
   const navigate = useNavigate();
 
-  const fetchItems = async () => {
-    try {
-      const res = await api.get(`/${activeTab}`);
-      setItems(res.data.data || []);
-      setError('');
-    } catch (err) {
-      console.error(err);
-      setError(`Failed to fetch ${activeTab}`);
-    }
-  };
+  const singularLabel = SINGULAR_LABELS[activeTab];
+
+  const fetchItems = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setItems([]);
+      try {
+        const res = await api.get(`/${activeTab}`, { signal });
+        setItems(res.data.data || []);
+        setError('');
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'CanceledError') return;
+        setError(`Failed to fetch ${activeTab}`);
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [activeTab]
+  );
 
   useEffect(() => {
-    fetchItems();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
+    const controller = new AbortController();
+    void fetchItems(controller.signal);
+    return () => controller.abort();
+  }, [fetchItems]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newItem) return;
+    if (!newItem.trim()) return;
 
-    let payload = {};
-    if (activeTab === 'categories') payload = { categoryName: newItem, categoryImage: categoryImage || "https://placehold.co/100" };
-    if (activeTab === 'brands') payload = { brandName: newItem };
-    if (activeTab === 'colors') payload = { productColorName: newItem, hexCode: hexCode };
-    if (activeTab === 'sizes') payload = { sizeName: newItem };
+    let payload: Record<string, string> = {};
+    if (activeTab === 'categories') {
+      payload = {
+        categoryName: newItem.trim(),
+        ...(categoryImage.trim() ? { categoryImage: categoryImage.trim() } : {}),
+      };
+    } else if (activeTab === 'brands') {
+      payload = { brandName: newItem.trim() };
+    } else if (activeTab === 'colors') {
+      payload = { productColorName: newItem.trim(), hexCode };
+    } else if (activeTab === 'sizes') {
+      payload = { sizeName: newItem.trim() };
+    }
 
     try {
       await api.post(`/${activeTab}`, payload);
       setNewItem('');
       setCategoryImage('');
-      setHexCode('#000000');
-      fetchItems();
-    } catch (err) {
-      console.error(err);
-      toast.error(`Failed to add ${activeTab}`);
+      setHexCode('#0b0b0c');
+      toast.success(`${singularLabel} added`);
+      await fetchItems();
+    } catch {
+      toast.error(`Failed to add ${singularLabel.toLowerCase()}`);
     }
   };
-
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [editingItem, setEditingItem] = useState<any>(null);
-  const [editName, setEditName] = useState('');
-  const [editHex, setEditHex] = useState('#000000');
 
   const handleDelete = async (id: string) => {
     try {
       await api.delete(`/${activeTab}/${id}`);
       setDeleteConfirmId(null);
-      fetchItems();
-    } catch (err) {
-      console.error(err);
-      toast.error(`Failed to delete ${activeTab}`);
+      toast.success(`${singularLabel} deleted`);
+      await fetchItems();
+    } catch {
+      toast.error(`Failed to delete ${singularLabel.toLowerCase()}`);
     }
   };
 
-  const openEdit = (item: any) => {
+  const openEdit = (item: AttributeItem) => {
     setEditingItem(item);
     setEditName(item.categoryName || item.brandName || item.productColorName || item.sizeName || '');
-    setEditHex(item.hexCode || '#000000');
+    setEditHex(item.hexCode || '#0b0b0c');
   };
 
   const handleSaveEdit = async () => {
     if (!editingItem || !editName.trim()) return;
     try {
-      const payload: Record<string, string> = { name: editName };
-      if (activeTab === 'colors') payload.hexCode = editHex;
-      if (activeTab === 'categories') payload.categoryImage = editingItem.categoryImage;
-      
-      // Use appropriate field name based on type
-      let updatePayload = {};
-      if (activeTab === 'categories') updatePayload = { categoryName: editName };
-      if (activeTab === 'brands') updatePayload = { brandName: editName };
-      if (activeTab === 'colors') updatePayload = { productColorName: editName, hexCode: editHex };
-      if (activeTab === 'sizes') updatePayload = { sizeName: editName };
+      let updatePayload: Record<string, string> = {};
+      if (activeTab === 'categories') updatePayload = { categoryName: editName.trim() };
+      else if (activeTab === 'brands') updatePayload = { brandName: editName.trim() };
+      else if (activeTab === 'colors') updatePayload = { productColorName: editName.trim(), hexCode: editHex };
+      else if (activeTab === 'sizes') updatePayload = { sizeName: editName.trim() };
 
       await api.put(`/${activeTab}/${editingItem._id}`, updatePayload);
-      toast.success(`${activeTab.slice(0, -1)} updated`);
+      toast.success(`${singularLabel} updated`);
       setEditingItem(null);
-      fetchItems();
+      await fetchItems();
     } catch {
-      toast.error(`Failed to update ${activeTab}`);
+      toast.error(`Failed to update ${singularLabel.toLowerCase()}`);
     }
   };
 
   return (
-    <div className="admin-attributes" style={{ position: 'relative' }}>
-      <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+    <div className="admin-attributes">
+      <div className="admin-page-header">
         <div className="flex items-center gap-md">
-          <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+          <button type="button" className="btn-back hide-desktop" onClick={() => navigate(-1)}>
             ← Back
           </button>
-          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Store Attributes</h1>
+          <div>
+            <h1 className="admin-page-title">Store Attributes</h1>
+            <p className="admin-page-sub">Manage categories, brands, color swatches, and size scales.</p>
+          </div>
         </div>
       </div>
-      {error && <div style={{ padding: '16px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '24px' }}>{error}</div>}
 
-      <div className="tabs flex gap-sm" style={{ marginBottom: '24px' }}>
-        {['categories', 'brands', 'colors', 'sizes'].map(tab => (
-          <button 
+      {error && (
+        <div role="alert" className="admin-alert-error">
+          {error}
+        </div>
+      )}
+
+      <div className="flex gap-sm flex-wrap" role="tablist" aria-label="Attribute types" style={{ marginBottom: '20px' }}>
+        {(['categories', 'brands', 'colors', 'sizes'] as const).map((tab) => (
+          <button
             key={tab}
-            className={`btn ${activeTab === tab ? 'btn-primary' : 'btn-outline'}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab}
+            className={`btn btn-sm ${activeTab === tab ? 'btn-primary' : 'btn-outline'}`}
             style={{ textTransform: 'capitalize' }}
-            onClick={() => setActiveTab(tab as any)}
+            onClick={() => setActiveTab(tab)}
           >
             {tab}
           </button>
         ))}
       </div>
 
-      <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
-        {/* List */}
-        <div className="admin-table-wrapper" style={{ flex: 2 }}>
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>{activeTab.slice(0, -1)} Name</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item._id}>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      {activeTab === 'colors' && item.hexCode && (
-                        <div style={{ width: '24px', height: '24px', borderRadius: '50%', backgroundColor: item.hexCode, border: '1px solid #e5e7eb', flexShrink: 0 }} />
-                      )}
-                      {activeTab === 'categories' && item.categoryImage && (
-                        <img src={item.categoryImage} alt="" style={{ width: '32px', height: '32px', borderRadius: '6px', objectFit: 'cover' }} />
-                      )}
-                      <span>{item.categoryName || item.brandName || item.productColorName || item.sizeName}</span>
-                      {item.totalProducts !== undefined && (
-                        <span style={{ fontSize: '0.8rem', color: '#9ca3af', marginLeft: 'auto' }}>{item.totalProducts} products</span>
-                      )}
-                    </div>
-                  </td>
-                  <td>
-                    <button className="btn btn-outline" style={{ padding: '8px', marginRight: '6px' }} onClick={() => openEdit(item)}>
-                      <Edit size={16} />
-                    </button>
-                    <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }} onClick={() => setDeleteConfirmId(item._id)}>
-                      <Trash2 size={16} />
-                    </button>
-                  </td>
-                </tr>
+      <div className="admin-split-layout">
+        <div className="admin-table-wrapper">
+          {loading ? (
+            <div style={{ padding: '20px' }} className="flex flex-col gap-sm" aria-busy="true" aria-label={`Loading ${activeTab}`}>
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="skeleton" style={{ height: '44px' }} />
               ))}
-              {items.length === 0 && (
+            </div>
+          ) : (
+            <table className="admin-table">
+              <thead>
                 <tr>
-                  <td colSpan={2} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
-                    No {activeTab} found.
-                  </td>
+                  <th>{singularLabel} Name</th>
+                  <th style={{ width: '120px' }}>Actions</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((item) => {
+                  const displayName = item.categoryName || item.brandName || item.productColorName || item.sizeName || '';
+                  return (
+                    <tr key={item._id}>
+                      <td>
+                        <div className="flex items-center gap-sm">
+                          {activeTab === 'colors' && item.hexCode && (
+                            <span
+                              aria-hidden="true"
+                              style={{
+                                width: '22px',
+                                height: '22px',
+                                borderRadius: '50%',
+                                backgroundColor: item.hexCode,
+                                border: '1px solid var(--color-border-strong)',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                          {activeTab === 'categories' && item.categoryImage && (
+                            <img
+                              src={item.categoryImage}
+                              alt=""
+                              style={{ width: '32px', height: '32px', borderRadius: '6px', objectFit: 'cover', border: '1px solid var(--color-border)' }}
+                            />
+                          )}
+                          <span style={{ fontWeight: 600 }}>{displayName}</span>
+                          {item.totalProducts !== undefined && (
+                            <span className="tabular-nums" style={{ fontSize: '0.78rem', color: 'var(--color-gray-500)', marginLeft: 'auto' }}>
+                              {item.totalProducts} products
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-xs">
+                          <button
+                            type="button"
+                            aria-label={`Edit ${displayName}`}
+                            className="admin-icon-btn"
+                            onClick={() => openEdit(item)}
+                          >
+                            <Edit size={15} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${displayName}`}
+                            className="admin-icon-btn danger"
+                            onClick={() => setDeleteConfirmId(item._id)}
+                          >
+                            <Trash2 size={15} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {items.length === 0 && (
+                  <tr>
+                    <td colSpan={2} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
+                      No {activeTab} found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
 
-        {/* Form */}
-        <div style={{ flex: 1, backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '12px', border: '1px solid var(--color-gray-100)' }}>
-          <h3 style={{ marginBottom: '16px', textTransform: 'capitalize' }}><Plus size={20} style={{ verticalAlign: 'middle' }}/> Add {activeTab.slice(0, -1)}</h3>
+        <div className="admin-card">
+          <h2 className="admin-card-title">
+            <Plus size={18} aria-hidden="true" /> Add {singularLabel}
+          </h2>
           <form onSubmit={handleAdd}>
-            <div className="input-group" style={{ marginBottom: '24px' }}>
-              <label className="label">Name *</label>
-              <input type="text" className="input" value={newItem} onChange={e => setNewItem(e.target.value)} required />
+            <div className="input-group">
+              <label htmlFor="attr-new-name" className="label">Name *</label>
+              <input
+                id="attr-new-name"
+                type="text"
+                className="input"
+                value={newItem}
+                onChange={(e) => setNewItem(e.target.value)}
+                required
+              />
             </div>
 
             {activeTab === 'categories' && (
-              <div className="input-group" style={{ marginBottom: '24px' }}>
-                <label className="label">Image URL</label>
-                <input type="text" className="input" value={categoryImage} onChange={e => setCategoryImage(e.target.value)} placeholder="https://example.com/image.jpg" />
+              <div className="input-group">
+                <label htmlFor="attr-cat-image" className="label">Image URL (Optional)</label>
+                <input
+                  id="attr-cat-image"
+                  type="url"
+                  className="input"
+                  value={categoryImage}
+                  onChange={(e) => setCategoryImage(e.target.value)}
+                  placeholder="https://example.com/category.jpg"
+                />
               </div>
             )}
 
             {activeTab === 'colors' && (
-              <div className="input-group" style={{ marginBottom: '24px' }}>
-                <label className="label">Color Hex Code</label>
-                <input type="color" style={{ width: '100%', height: '40px', padding: 0, border: 'none' }} value={hexCode} onChange={e => setHexCode(e.target.value)} />
+              <div className="input-group">
+                <label htmlFor="attr-color-hex" className="label">Color Swatch ({hexCode})</label>
+                <input
+                  id="attr-color-hex"
+                  type="color"
+                  style={{ width: '100%', height: '42px', padding: '2px', border: '1px solid var(--color-border-strong)', borderRadius: 'var(--radius-sm)', cursor: 'pointer' }}
+                  value={hexCode}
+                  onChange={(e) => setHexCode(e.target.value)}
+                />
               </div>
             )}
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Save</button>
+
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+              Add {singularLabel}
+            </button>
           </form>
         </div>
       </div>
 
-      {/* Delete Confirmation Modal */}
-      {deleteConfirmId && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
-          display: 'flex', alignItems: 'center', justifyContent: 'center'
-        }}>
-          <div style={{
-            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '16px',
-            width: '100%', maxWidth: '380px', margin: '16px'
-          }}>
-            <h3 style={{ marginBottom: '12px' }}>Delete this {activeTab.slice(0, -1)}?</h3>
-            <p style={{ fontSize: '0.9rem', color: '#6b7280', marginBottom: '24px' }}>This cannot be undone.</p>
-            <div className="flex gap-sm">
-              <button className="btn btn-primary" style={{ flex: 1, background: '#dc2626' }} onClick={() => handleDelete(deleteConfirmId)}>Delete</button>
-              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setDeleteConfirmId(null)}>Cancel</button>
-            </div>
-          </div>
+      <Modal
+        isOpen={Boolean(deleteConfirmId)}
+        onClose={() => setDeleteConfirmId(null)}
+        title={`Delete ${singularLabel}?`}
+        maxWidth="380px"
+      >
+        <p style={{ fontSize: '0.9rem', color: 'var(--color-gray-600)', marginBottom: '22px' }}>
+          This cannot be undone.
+        </p>
+        <div className="flex gap-sm">
+          <button
+            type="button"
+            className="btn btn-danger flex-1"
+            onClick={() => deleteConfirmId && void handleDelete(deleteConfirmId)}
+          >
+            Delete
+          </button>
+          <button type="button" className="btn btn-outline flex-1" onClick={() => setDeleteConfirmId(null)}>
+            Cancel
+          </button>
         </div>
-      )}
+      </Modal>
 
-      {/* Edit Modal */}
-      {editingItem && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
-          display: 'flex', alignItems: 'center', justifyContent: 'center'
-        }}>
-          <div style={{
-            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '16px',
-            width: '100%', maxWidth: '400px', margin: '16px'
-          }}>
-            <div className="flex justify-between items-center" style={{ marginBottom: '16px' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', textTransform: 'capitalize' }}>Edit {activeTab.slice(0, -1)}</h3>
-              <button onClick={() => setEditingItem(null)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-                <X size={18} />
-              </button>
-            </div>
-            <div className="input-group" style={{ marginBottom: '16px' }}>
-              <label className="label">Name</label>
-              <input type="text" className="input" value={editName} onChange={e => setEditName(e.target.value)} />
-            </div>
-            {activeTab === 'colors' && (
-              <div className="input-group" style={{ marginBottom: '16px' }}>
-                <label className="label">Color</label>
-                <input type="color" style={{ width: '100%', height: '40px', padding: 0, border: 'none' }} value={editHex} onChange={e => setEditHex(e.target.value)} />
-              </div>
-            )}
-            <div className="flex gap-sm">
-              <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleSaveEdit}>
-                <Save size={16} /> Save
-              </button>
-              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setEditingItem(null)}>Cancel</button>
-            </div>
-          </div>
+      <Modal
+        isOpen={Boolean(editingItem)}
+        onClose={() => setEditingItem(null)}
+        title={`Edit ${singularLabel}`}
+        maxWidth="400px"
+      >
+        <div className="input-group">
+          <label htmlFor="attr-edit-name" className="label">Name</label>
+          <input id="attr-edit-name" type="text" className="input" value={editName} onChange={(e) => setEditName(e.target.value)} />
         </div>
-      )}
+        {activeTab === 'colors' && (
+          <div className="input-group">
+            <label htmlFor="attr-edit-hex" className="label">Color ({editHex})</label>
+            <input
+              id="attr-edit-hex"
+              type="color"
+              style={{ width: '100%', height: '42px', padding: '2px', border: '1px solid var(--color-border-strong)', borderRadius: 'var(--radius-sm)' }}
+              value={editHex}
+              onChange={(e) => setEditHex(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="flex gap-sm" style={{ marginTop: '20px' }}>
+          <button type="button" className="btn btn-primary flex-1" onClick={() => void handleSaveEdit()}>
+            <Save size={15} aria-hidden="true" /> Save Changes
+          </button>
+          <button type="button" className="btn btn-outline flex-1" onClick={() => setEditingItem(null)}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 };

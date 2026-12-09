@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import productModel from "./product.model";
+import logger from "../utils/helper/logger";
 
 export interface IReview extends mongoose.Document {
     userId?: mongoose.Types.ObjectId;
@@ -18,13 +19,24 @@ export interface IReviewModel extends mongoose.Model<IReview> {
 
 const reviewSchema = new mongoose.Schema(
     {
-        userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-        guestUuid: { type: String },
-        productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+        userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        guestUuid: { type: String, select: false },
+        productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
         rating: { type: Number, required: [true, MESSAGES.RATING_IS_REQUIRED], min: 1, max: 5 },
         reviewDetail: { type: String },
     },
     { timestamps: true }
+);
+
+reviewSchema.index({ productId: 1, createdAt: -1 });
+reviewSchema.index({ userId: 1 });
+reviewSchema.index(
+    { productId: 1, userId: 1 },
+    { unique: true, partialFilterExpression: { userId: { $exists: true } } }
+);
+reviewSchema.index(
+    { productId: 1, guestUuid: 1 },
+    { unique: true, partialFilterExpression: { guestUuid: { $exists: true, $type: "string" } } }
 );
 
 reviewSchema.statics.calculateAverageRating = async function (productId: mongoose.Types.ObjectId) {
@@ -32,39 +44,43 @@ reviewSchema.statics.calculateAverageRating = async function (productId: mongoos
         { $match: { productId } },
         {
             $group: {
-                _id: '$productId',
+                _id: "$productId",
                 ratingCount: { $sum: 1 },
-                averageRatings: { $avg: '$rating' }
-            }
-        }
+                averageRatings: { $avg: "$rating" },
+            },
+        },
     ]);
 
     if (stats.length > 0) {
         await productModel.findByIdAndUpdate(productId, {
             ratingCount: stats[0].ratingCount,
-            averageRatings: Math.round(stats[0].averageRatings * 10) / 10
+            averageRatings: Math.round(stats[0].averageRatings * 10) / 10,
         });
     } else {
         await productModel.findByIdAndUpdate(productId, {
             ratingCount: 0,
-            averageRatings: 0
+            averageRatings: 0,
         });
     }
 };
 
-reviewSchema.post('save', async function () {
+reviewSchema.post("save", async function () {
     try {
-        await (this.constructor as typeof mongoose.Model & { calculateAverageRating: (productId: mongoose.Types.ObjectId) => Promise<void> }).calculateAverageRating(this.productId);
+        await (this.constructor as IReviewModel).calculateAverageRating(this.productId);
     } catch (error) {
-        console.error('Error calculating average rating after save:', error);
+        logger.error("Error calculating average rating after save:", error);
     }
 });
 
-reviewSchema.post('findOneAndDelete', async function (doc) {
+reviewSchema.post("findOneAndDelete", async function (doc) {
     if (doc) {
-        await (doc.constructor as typeof mongoose.Model & { calculateAverageRating: (productId: mongoose.Types.ObjectId) => Promise<void> }).calculateAverageRating(doc.productId);
+        try {
+            await (doc.constructor as IReviewModel).calculateAverageRating(doc.productId);
+        } catch (error) {
+            logger.error("Error calculating average rating after delete:", error);
+        }
     }
 });
 
-const reviewModel = mongoose.model<IReview, IReviewModel>('Review', reviewSchema);
+const reviewModel = mongoose.model<IReview, IReviewModel>("Review", reviewSchema);
 export default reviewModel;

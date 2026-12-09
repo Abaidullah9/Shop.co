@@ -1,96 +1,102 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CheckCircle, PackageSearch, XCircle, Loader2 } from 'lucide-react';
+import { CheckCircle2, PackageSearch, XCircle, Loader2, ShoppingBag } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
+import './Checkout.css';
 
 const Success = () => {
   const { fetchCart } = useCart();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const sessionId = searchParams.get('session_id');
+  const isCodOrder = !sessionId || sessionId.startsWith('cod_');
 
   const [verifying, setVerifying] = useState(true);
   const [verified, setVerified] = useState(false);
   const [verifyError, setVerifyError] = useState('');
 
   useEffect(() => {
+    let cancelled = false;
+
     if (!sessionId) {
-      // No session ID — COD order
       setVerifying(false);
       setVerified(true);
-      fetchCart();
+      void fetchCart();
       return;
     }
 
     const verifySession = async () => {
       try {
-        // Call backend to verify the Stripe session
-        await api.get(`/payments/session/${sessionId}`);
-        setVerified(true);
-      } catch (err: any) {
-        // If the webhook hasn't processed yet, retry after a short delay
-        if (err.response?.status === 404) {
+        await api.get(`/payments/session/${encodeURIComponent(sessionId)}`);
+        if (!cancelled) setVerified(true);
+      } catch (err: unknown) {
+        const axiosErr = err as { response?: { status?: number; data?: { message?: string } } };
+        if (axiosErr.response?.status === 404 && !isCodOrder) {
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          if (cancelled) return;
           try {
-            await new Promise(resolve => setTimeout(resolve, 3000));
-            await api.get(`/payments/session/${sessionId}`);
-            setVerified(true);
-          } catch (retryErr: any) {
-            setVerifyError(retryErr.response?.data?.message || 'Could not verify payment. Please contact support.');
+            await api.get(`/payments/session/${encodeURIComponent(sessionId)}`);
+            if (!cancelled) setVerified(true);
+          } catch (retryErr: unknown) {
+            const retryAxiosErr = retryErr as { response?: { data?: { message?: string } } };
+            if (!cancelled) {
+              setVerifyError(
+                retryAxiosErr.response?.data?.message || 'Could not verify payment. Please contact support.'
+              );
+            }
           }
-        } else {
-          setVerifyError(err.response?.data?.message || 'Could not verify payment.');
+        } else if (!cancelled) {
+          setVerifyError(axiosErr.response?.data?.message || 'Could not verify order.');
         }
       } finally {
-        setVerifying(false);
-        fetchCart();
+        if (!cancelled) {
+          setVerifying(false);
+          void fetchCart();
+        }
       }
     };
 
-    verifySession();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId]);
+    void verifySession();
 
-  // If verifying, show loading
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, isCodOrder, fetchCart]);
+
   if (verifying) {
     return (
-      <div className="container" style={{ minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 0' }}>
-        <div className="card" style={{ maxWidth: '560px', width: '100%', textAlign: 'center', padding: '64px 32px' }}>
-          <Loader2 size={48} className="spinner" style={{ color: 'var(--color-gray-500)', margin: '0 auto 32px' }} />
-          <h2 style={{ fontFamily: 'var(--font-body)', fontSize: '1.5rem', marginBottom: '12px' }}>
-            Verifying your payment...
-          </h2>
-          <p style={{ color: 'var(--color-gray-500)' }}>
-            Please wait a moment while we confirm your transaction.
+      <div className="container checkout-result-page">
+        <div className="card checkout-result-card">
+          <Loader2 size={42} className="spinner" aria-hidden="true" style={{ margin: '0 auto 24px', color: 'var(--color-ink)' }} />
+          <h1 className="checkout-result-title">
+            {isCodOrder ? 'Confirming Order...' : 'Verifying Payment...'}
+          </h1>
+          <p className="checkout-result-desc">
+            Please wait a moment while we confirm your order details.
           </p>
         </div>
       </div>
     );
   }
 
-  // If verification failed
   if (!verified && verifyError) {
     return (
-      <div className="container" style={{ minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 0' }}>
-
-        <div className="card" style={{ maxWidth: '560px', width: '100%', textAlign: 'center', padding: '64px 32px', animation: 'scaleIn 0.4s ease-out' }}>
-
-          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '96px', height: '96px', background: '#fef2f2', borderRadius: '50%', marginBottom: '32px' }}>
-            <XCircle size={48} color="#dc2626" />
+      <div className="container checkout-result-page">
+        <div className="card checkout-result-card">
+          <div className="checkout-result-icon error">
+            <XCircle size={42} aria-hidden="true" />
           </div>
-
-          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', marginBottom: '16px', letterSpacing: '-0.02em' }}>
-            Verification Needed
-          </h1>
-
-          <p style={{ color: 'var(--color-gray-500)', fontSize: '1.1rem', marginBottom: '40px', lineHeight: 1.6 }}>
-            {verifyError}
-          </p>
-
-          <div className="flex justify-center gap-md" style={{ flexWrap: 'wrap' }}>
-            <Link to="/profile/orders" className="btn btn-primary" style={{ padding: '16px 32px' }}>
-              <PackageSearch size={18} /> View Orders
-            </Link>
-            <Link to="/shop" className="btn btn-outline" style={{ padding: '16px 32px' }}>
+          <h1 className="checkout-result-title">Verification Needed</h1>
+          <p className="checkout-result-desc">{verifyError}</p>
+          <div className="checkout-result-actions">
+            {user && (
+              <Link to="/profile/orders" className="btn btn-primary">
+                <PackageSearch size={17} aria-hidden="true" /> View Orders
+              </Link>
+            )}
+            <Link to="/shop" className="btn btn-outline">
               Continue Shopping
             </Link>
           </div>
@@ -99,40 +105,36 @@ const Success = () => {
     );
   }
 
-  // Successful
   return (
-    <div className="container" style={{ minHeight: '70vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 0' }}>
-
-      {/* Celebration Confetti */}
-      <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', overflow: 'hidden', pointerEvents: 'none', zIndex: -1 }}>
-        <div style={{ position: 'absolute', top: '-10%', left: '12%', width: '10px', height: '10px', background: '#facc15', borderRadius: '50%', animation: 'confetti-fall 3s ease-out forwards' }}></div>
-        <div style={{ position: 'absolute', top: '-10%', left: '30%', width: '8px', height: '8px', background: '#3b82f6', borderRadius: '50%', animation: 'confetti-fall 3.5s ease-out 0.2s forwards' }}></div>
-        <div style={{ position: 'absolute', top: '-10%', left: '50%', width: '12px', height: '12px', background: '#ef4444', borderRadius: '50%', animation: 'confetti-fall 4s ease-out 0.5s forwards' }}></div>
-        <div style={{ position: 'absolute', top: '-10%', left: '70%', width: '6px', height: '6px', background: '#10b981', borderRadius: '50%', animation: 'confetti-fall 3.2s ease-out 0.1s forwards' }}></div>
-        <div style={{ position: 'absolute', top: '-10%', left: '88%', width: '10px', height: '10px', background: '#a855f7', borderRadius: '50%', animation: 'confetti-fall 3.8s ease-out 0.3s forwards' }}></div>
-      </div>
-
-      <div className="card" style={{ maxWidth: '560px', width: '100%', textAlign: 'center', padding: '64px 32px', animation: 'scaleIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)' }}>
-
-        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '96px', height: '96px', background: '#ecfdf5', borderRadius: '50%', marginBottom: '32px' }}>
-          <CheckCircle size={48} color="#059669" />
+    <div className="container checkout-result-page">
+      <div className="card checkout-result-card">
+        <div className="checkout-result-icon success">
+          <CheckCircle2 size={42} aria-hidden="true" />
         </div>
 
-        <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', marginBottom: '16px', letterSpacing: '-0.02em' }}>
-          {sessionId ? 'Payment Successful!' : 'Order Successful!'}
+        <h1 className="checkout-result-title">
+          {isCodOrder ? 'Order Confirmed' : 'Payment Successful'}
         </h1>
 
-        <p style={{ color: 'var(--color-gray-500)', fontSize: '1.1rem', marginBottom: '40px', lineHeight: 1.6 }}>
-          Thank you for your order. We are currently processing it and will send you a confirmation email shortly.
+        <p className="checkout-result-desc">
+          Thank you for shopping with SHOP.CO. We are preparing your order and will send updates to your email shortly.
         </p>
 
-        <div className="flex justify-center gap-md" style={{ flexWrap: 'wrap' }}>
-          <Link to="/profile/orders" className="btn btn-primary" style={{ padding: '16px 32px' }}>
-            <PackageSearch size={18} /> View Orders
-          </Link>
-          <Link to="/shop" className="btn btn-outline" style={{ padding: '16px 32px' }}>
-            Continue Shopping
-          </Link>
+        <div className="checkout-result-actions">
+          {user ? (
+            <Link to="/profile/orders" className="btn btn-primary">
+              <PackageSearch size={17} aria-hidden="true" /> View Order History
+            </Link>
+          ) : (
+            <Link to="/shop" className="btn btn-primary">
+              <ShoppingBag size={17} aria-hidden="true" /> Continue Shopping
+            </Link>
+          )}
+          {user && (
+            <Link to="/shop" className="btn btn-outline">
+              Continue Shopping
+            </Link>
+          )}
         </div>
       </div>
     </div>

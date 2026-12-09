@@ -9,9 +9,10 @@ async function runIntegrationTests() {
     console.log("--- Starting Integration Tests ---");
 
     try {
-        // Connect to local DB for tests if not already connected
+        // Connect to dedicated test DB only
         if (mongoose.connection.readyState === 0) {
-            await mongoose.connect(process.env.MONGODB_URI || "mongodb://localhost:27017/ecommerce");
+            const testUri = process.env.MONGO_URI_TEST || "mongodb://127.0.0.1:27017/shopco_test";
+            await mongoose.connect(testUri);
             console.log("DB Connected for integration tests.");
         }
 

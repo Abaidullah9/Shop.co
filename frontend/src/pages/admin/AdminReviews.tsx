@@ -1,67 +1,118 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Star, Trash2, AlertTriangle, MessageSquare } from 'lucide-react';
+import { Trash2, MessageSquare, Eye } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import type { Review } from '@shared/types';
 import api from '../../services/api';
+import Modal from '../../components/Modal';
+import StarRating from '../../components/StarRating';
 
 const AdminReviews = () => {
   const navigate = useNavigate();
-  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [ratingFilter, setRatingFilter] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [viewingReview, setViewingReview] = useState<Review | null>(null);
 
-  const fetchReviews = async () => {
+  const fetchReviews = useCallback(async (signal?: AbortSignal) => {
     try {
       setLoading(true);
-      const res = await api.get('/reviews');
+      const res = await api.get('/reviews', { signal });
       setReviews(res.data.data || []);
       setError('');
-    } catch (err) {
-      console.error(err);
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'CanceledError') return;
       setError('Failed to load reviews');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchReviews();
-  }, []);
+    const controller = new AbortController();
+    void fetchReviews(controller.signal);
+    return () => controller.abort();
+  }, [fetchReviews]);
 
   const handleDelete = async (id: string) => {
     try {
       await api.delete(`/reviews/admin/${id}`);
       setDeleteConfirmId(null);
+      if (viewingReview?._id === id) setViewingReview(null);
       toast.success('Review deleted');
-      fetchReviews();
-    } catch (err) {
-      console.error(err);
+      await fetchReviews();
+    } catch {
       toast.error('Failed to delete review');
     }
   };
 
-  const renderStars = (rating: number) => {
-    return Array.from({ length: 5 }, (_, i) => (
-      <Star key={i} size={14} fill={i < rating ? '#f59e0b' : '#e5e7eb'} color={i < rating ? '#f59e0b' : '#e5e7eb'} />
-    ));
-  };
+  const filteredReviews = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return reviews.filter((r) => {
+      if (ratingFilter && r.rating !== Number(ratingFilter)) return false;
+      if (!q) return true;
+      const prodName = typeof r.productId === 'object' && r.productId ? r.productId.productName : '';
+      const userName = typeof r.userId === 'object' && r.userId ? r.userId.userName : '';
+      return (
+        prodName.toLowerCase().includes(q) ||
+        userName.toLowerCase().includes(q) ||
+        (r.reviewDetail || '').toLowerCase().includes(q)
+      );
+    });
+  }, [reviews, search, ratingFilter]);
 
   return (
-    <div className="admin-reviews" style={{ position: 'relative' }}>
-      <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+    <div className="admin-reviews">
+      <div className="admin-page-header">
         <div className="flex items-center gap-md">
-          <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+          <button type="button" className="btn-back hide-desktop" onClick={() => navigate(-1)}>
             ← Back
           </button>
-          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Review Moderation</h1>
+          <div>
+            <h1 className="admin-page-title">Reviews</h1>
+            <p className="admin-page-sub">Moderate customer product feedback and star ratings.</p>
+          </div>
+        </div>
+
+        <div className="admin-toolbar">
+          <select
+            aria-label="Filter reviews by rating"
+            className="input"
+            value={ratingFilter}
+            onChange={(e) => setRatingFilter(e.target.value)}
+          >
+            <option value="">All Ratings</option>
+            {[5, 4, 3, 2, 1].map((n) => (
+              <option key={n} value={n}>
+                {n} Star{n > 1 ? 's' : ''}
+              </option>
+            ))}
+          </select>
+          <input
+            type="search"
+            aria-label="Search reviews"
+            className="input"
+            placeholder="Search reviews..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
       </div>
-      {error && <div style={{ padding: '16px', backgroundColor: '#fee2e2', color: '#ef4444', borderRadius: '8px', marginBottom: '24px' }}>{error}</div>}
+
+      {error && (
+        <div role="alert" className="admin-alert-error">
+          {error}
+        </div>
+      )}
 
       {loading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '60px 0' }}>
-          <div className="spinner" style={{ width: '40px', height: '40px', border: '3px solid #f3f3f3', borderTop: '3px solid var(--color-primary)', borderRadius: '50%', animation: 'spin 1s linear infinite' }}></div>
+        <div className="admin-card flex flex-col gap-sm" aria-busy="true" aria-label="Loading reviews">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="skeleton" style={{ height: '48px' }} />
+          ))}
         </div>
       ) : (
         <div className="admin-table-wrapper">
@@ -69,7 +120,7 @@ const AdminReviews = () => {
             <thead>
               <tr>
                 <th>Product</th>
-                <th>User</th>
+                <th>Reviewer</th>
                 <th>Rating</th>
                 <th>Review</th>
                 <th>Date</th>
@@ -77,55 +128,73 @@ const AdminReviews = () => {
               </tr>
             </thead>
             <tbody>
-              {reviews.map((review) => (
-                <tr key={review._id}>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <div style={{ fontSize: '0.85rem', fontWeight: 500, maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {review.productId?.productName || review.productId || 'N/A'}
+              {filteredReviews.map((review) => {
+                const prodName =
+                  typeof review.productId === 'object' && review.productId !== null
+                    ? review.productId.productName
+                    : String(review.productId || 'N/A');
+                const reviewer =
+                  typeof review.userId === 'object' && review.userId !== null ? review.userId : null;
+
+                return (
+                  <tr key={review._id}>
+                    <td>
+                      <span style={{ fontWeight: 600, display: 'block', maxWidth: '170px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {prodName}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{reviewer?.userName || 'Guest'}</div>
+                      {reviewer?.userEmail && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--color-gray-500)' }}>{reviewer.userEmail}</div>
+                      )}
+                    </td>
+                    <td>
+                      <div className="flex items-center gap-xs">
+                        <StarRating rating={review.rating} size={14} />
+                        <span className="tabular-nums" style={{ fontSize: '0.8rem', fontWeight: 700 }}>
+                          {review.rating}
+                        </span>
                       </div>
-                    </div>
-                  </td>
-                  <td>
-                    <div style={{ fontSize: '0.85rem' }}>
-                      {review.userId?.userName || 'Guest'}
-                    </div>
-                    {review.userId?.userEmail && (
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-gray-500)' }}>{review.userId.userEmail}</div>
-                    )}
-                  </td>
-                  <td>
-                    <div className="flex items-center gap-xs">
-                      {renderStars(review.rating)}
-                      <span style={{ fontSize: '0.8rem', fontWeight: 600, marginLeft: '4px' }}>{review.rating}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <div style={{ fontSize: '0.85rem', maxWidth: '250px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {review.reviewDetail || '—'}
-                    </div>
-                  </td>
-                  <td>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--color-gray-500)', whiteSpace: 'nowrap' }}>
+                    </td>
+                    <td>
+                      <div style={{ fontSize: '0.85rem', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {review.reviewDetail || '—'}
+                      </div>
+                    </td>
+                    <td style={{ fontSize: '0.8rem', color: 'var(--color-gray-500)', whiteSpace: 'nowrap' }}>
                       {new Date(review.createdAt).toLocaleDateString()}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      className="btn btn-outline"
-                      style={{ padding: '8px', color: '#ef4444', borderColor: '#ef4444' }}
-                      onClick={() => setDeleteConfirmId(review._id)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {reviews.length === 0 && (
+                    </td>
+                    <td>
+                      <div className="flex gap-xs">
+                        <button
+                          type="button"
+                          className="admin-icon-btn"
+                          aria-label={`Read full review for ${prodName}`}
+                          onClick={() => setViewingReview(review)}
+                          title="Read full review"
+                        >
+                          <Eye size={15} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-icon-btn danger"
+                          aria-label={`Delete review by ${reviewer?.userName || 'Guest'}`}
+                          onClick={() => setDeleteConfirmId(review._id)}
+                          title="Delete review"
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filteredReviews.length === 0 && (
                 <tr>
-                  <td colSpan={6} style={{ padding: '32px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
-                    <MessageSquare size={48} style={{ margin: '0 auto 16px', color: '#d1d5db', display: 'block' }} />
-                    <p>No reviews found.</p>
+                  <td colSpan={6} style={{ padding: '40px', textAlign: 'center', color: 'var(--color-gray-500)' }}>
+                    <MessageSquare size={36} style={{ margin: '0 auto 12px', opacity: 0.4 }} aria-hidden="true" />
+                    <p>No reviews match your criteria.</p>
                   </td>
                 </tr>
               )}
@@ -134,33 +203,68 @@ const AdminReviews = () => {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
-      {deleteConfirmId && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
-          display: 'flex', alignItems: 'center', justifyContent: 'center'
-        }}>
-          <div style={{
-            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '16px',
-            width: '100%', maxWidth: '380px', margin: '16px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-              <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <AlertTriangle size={20} color="#dc2626" />
-              </div>
-              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Delete Review?</h3>
+      <Modal
+        isOpen={Boolean(viewingReview)}
+        onClose={() => setViewingReview(null)}
+        title="Review Details"
+        maxWidth="460px"
+      >
+        {viewingReview && (
+          <div className="flex flex-col gap-md">
+            <div className="flex justify-between items-center">
+              <StarRating rating={viewingReview.rating} size={18} />
+              <span style={{ fontSize: '0.8rem', color: 'var(--color-gray-500)' }}>
+                {new Date(viewingReview.createdAt).toLocaleDateString()}
+              </span>
             </div>
-            <p style={{ fontSize: '0.9rem', color: '#6b7280', marginBottom: '24px' }}>
-              This will permanently remove this review and its rating from the product.
-            </p>
-            <div className="flex gap-sm">
-              <button className="btn btn-primary" style={{ flex: 1, background: '#dc2626' }} onClick={() => handleDelete(deleteConfirmId)}>Delete</button>
-              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setDeleteConfirmId(null)}>Cancel</button>
+            <div>
+              <div className="label">Product</div>
+              <p style={{ fontWeight: 600 }}>
+                {typeof viewingReview.productId === 'object' && viewingReview.productId !== null
+                  ? viewingReview.productId.productName
+                  : 'N/A'}
+              </p>
+            </div>
+            <div>
+              <div className="label">Reviewer</div>
+              <p>
+                {typeof viewingReview.userId === 'object' && viewingReview.userId !== null
+                  ? `${viewingReview.userId.userName}${viewingReview.userId.userEmail ? ` (${viewingReview.userId.userEmail})` : ''}`
+                  : 'Guest'}
+              </p>
+            </div>
+            <div>
+              <div className="label">Comment</div>
+              <p style={{ color: 'var(--color-gray-600)', lineHeight: 1.65 }}>
+                {viewingReview.reviewDetail || 'No written comment.'}
+              </p>
             </div>
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deleteConfirmId)}
+        onClose={() => setDeleteConfirmId(null)}
+        title="Delete Review?"
+        maxWidth="380px"
+      >
+        <p style={{ fontSize: '0.9rem', color: 'var(--color-gray-600)', marginBottom: '22px' }}>
+          This permanently removes this review and recalculates the product rating.
+        </p>
+        <div className="flex gap-sm">
+          <button
+            type="button"
+            className="btn btn-danger flex-1"
+            onClick={() => deleteConfirmId && void handleDelete(deleteConfirmId)}
+          >
+            Delete
+          </button>
+          <button type="button" className="btn btn-outline flex-1" onClick={() => setDeleteConfirmId(null)}>
+            Cancel
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

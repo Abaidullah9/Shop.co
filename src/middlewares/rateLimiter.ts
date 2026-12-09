@@ -1,41 +1,51 @@
+import { Request, Response, NextFunction, RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 
-const isDev = process.env.NODE_ENV !== "production";
-const passThrough = (req: any, res: any, next: any) => next();
+const isProd = process.env.NODE_ENV === "production";
+const passThrough: RequestHandler = (_req: Request, _res: Response, next: NextFunction) => next();
 
-
-// Rate limiter for Login attempts
-export const loginLimiter = isDev ? passThrough : rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 50, // Limit each IP to 50 requests per windowMs
-    message: { error: "Too many login attempts from this IP, please try again after 15 minutes." },
-    standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+const rateLimitBody = (message: string) => ({
+    success: false,
+    message,
+    data: null,
 });
 
-// Rate limiter for Forgot Password attempts
-export const forgotPasswordLimiter = isDev ? passThrough : rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 3, // Limit each IP to 3 forgot password requests per windowMs
-    message: { error: "Too many password reset requests from this IP, please try again after 15 minutes." },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+export const loginLimiter: RequestHandler = !isProd
+    ? passThrough
+    : rateLimit({
+          windowMs: 15 * 60 * 1000,
+          max: 20,
+          message: rateLimitBody("Too many login attempts from this IP, please try again after 15 minutes."),
+          standardHeaders: true,
+          legacyHeaders: false,
+      });
 
-// Rate limiter for Refresh Token requests
-export const refreshTokenLimiter = isDev ? passThrough : rateLimit({
-    windowMs: 60 * 1000, // 1 minute
-    max: 10, // Limit each IP to 10 requests per windowMs
-    message: { error: "Too many refresh token requests, please try again later." },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+export const forgotPasswordLimiter: RequestHandler = !isProd
+    ? passThrough
+    : rateLimit({
+          windowMs: 15 * 60 * 1000,
+          max: 5,
+          message: rateLimitBody("Too many password reset requests from this IP, please try again after 15 minutes."),
+          standardHeaders: true,
+          legacyHeaders: false,
+      });
 
-// General rate limiter for APIs like order creation and cart
-export const generalApiLimiter = isDev ? passThrough : rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 500, // Limit each IP to 500 requests per windowMs
-    message: { error: "Too many requests from this IP, please try again after 15 minutes." },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+export const refreshTokenLimiter: RequestHandler = !isProd
+    ? passThrough
+    : rateLimit({
+          windowMs: 60 * 1000,
+          max: 15,
+          message: rateLimitBody("Too many refresh token requests, please try again later."),
+          standardHeaders: true,
+          legacyHeaders: false,
+      });
+
+export const generalApiLimiter: RequestHandler = !isProd
+    ? passThrough
+    : rateLimit({
+          windowMs: 15 * 60 * 1000,
+          max: 500,
+          message: rateLimitBody("Too many requests from this IP, please try again after 15 minutes."),
+          standardHeaders: true,
+          legacyHeaders: false,
+      });

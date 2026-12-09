@@ -1,61 +1,76 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Edit, Trash2, UploadCloud, Package, AlertTriangle } from 'lucide-react';
+import { Plus, Edit, Trash2, UploadCloud, Package } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import type { Category, Product } from '@shared/types';
 import api from '../../services/api';
-
+import Modal from '../../components/Modal';
 
 const AdminProducts = () => {
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [searchFilter, setSearchFilter] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState('');
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
-  const [statusConfirmId, setStatusConfirmId] = useState<string | null>(null);
-  const [categories, setCategories] = useState<any[]>([]);
+  const [statusConfirmTarget, setStatusConfirmTarget] = useState<Product | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [categoryFilter, setCategoryFilter] = useState('');
   const navigate = useNavigate();
   const limit = 10;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchFilter);
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchFilter]);
+
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
-      if (searchFilter) params.append('search', searchFilter);
-      if (categoryFilter) params.append('category', categoryFilter);
+      if (debouncedSearch.trim()) params.append('search', debouncedSearch.trim());
+      if (categoryFilter) params.append('categoryId', categoryFilter);
       const res = await api.get(`/products?${params}`);
       const data = res.data.data.products || res.data.data || [];
       setProducts(data);
-      if (res.data.data.totalPages) {
-        setTotalPages(res.data.data.totalPages);
-      }
-    } catch (error) {
-      console.error('Failed to fetch admin products', error);
+      setTotalPages(res.data.data.totalPages || 1);
+    } catch {
+      toast.error('Failed to load products');
     } finally {
       setLoading(false);
     }
-  }, [page, searchFilter, categoryFilter]);
+  }, [page, debouncedSearch, categoryFilter]);
 
   useEffect(() => {
-    fetchProducts();
-  }, [page, searchFilter, categoryFilter, fetchProducts]);
+    void fetchProducts();
+  }, [fetchProducts]);
 
-  // Load categories for filter
   useEffect(() => {
-    api.get('/categories').then(res => setCategories(res.data.data || [])).catch(() => {});
+    const controller = new AbortController();
+    api
+      .get('/categories', { signal: controller.signal })
+      .then((res) => setCategories(res.data.data || []))
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Are you sure you want to delete this product?')) return;
+  const executeDelete = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget._id;
+    setDeleteTarget(null);
     try {
       await api.delete(`/products/${id}`);
-      fetchProducts();
-    } catch (error) {
-      console.error(error);
+      toast.success('Product deleted');
+      await fetchProducts();
+    } catch {
       toast.error('Failed to delete product');
     }
   };
@@ -65,121 +80,150 @@ const AdminProducts = () => {
     if (!file) return;
 
     try {
-      toast.loading('Uploading products...', { id: 'csv-upload' });
+      toast.loading('Importing products from CSV...', { id: 'csv-upload' });
       const formData = new FormData();
       formData.append('file', file);
       const res = await api.post('/products/bulk', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
-      toast.success(res.data.message || 'Upload complete', { id: 'csv-upload' });
-      fetchProducts();
-    } catch (error: any) {
-      console.error(error);
-      toast.error(error.response?.data?.message || 'Failed to upload CSV', { id: 'csv-upload' });
+      toast.success(res.data.message || 'CSV import complete', { id: 'csv-upload' });
+      await fetchProducts();
+    } catch (error: unknown) {
+      const axiosErr = error as { response?: { data?: { message?: string } } };
+      toast.error(axiosErr.response?.data?.message || 'Failed to upload CSV', { id: 'csv-upload' });
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
   return (
-    <div className="admin-products" style={{ position: 'relative' }}>
-      <div className="flex justify-between items-center" style={{ marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+    <div className="admin-products">
+      <div className="admin-page-header">
         <div className="flex items-center gap-md">
-          <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+          <button type="button" className="btn-back hide-desktop" onClick={() => navigate(-1)}>
             ← Back
           </button>
-          <h1 style={{ fontSize: '1.5rem', margin: 0 }}>Products</h1>
+          <div>
+            <h1 className="admin-page-title">Products</h1>
+            <p className="admin-page-sub">Manage your garment catalog, variants, stock levels, and CSV imports.</p>
+          </div>
         </div>
-        
-        <div className="flex gap-sm items-center flex-wrap">
-          <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--color-gray-600)', whiteSpace: 'nowrap' }}>Filter by:</span>
+
+        <div className="admin-toolbar">
           <select
+            aria-label="Filter products by category"
             className="input"
-            style={{ padding: '8px', fontSize: '0.875rem', width: '140px' }}
             value={categoryFilter}
-            onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setPage(1);
+            }}
           >
             <option value="">All Categories</option>
-            {categories.map(c => <option key={c._id} value={c._id}>{c.categoryName}</option>)}
+            {categories.map((c) => (
+              <option key={c._id} value={c._id}>
+                {c.categoryName}
+              </option>
+            ))}
           </select>
-          <input 
-            type="text" 
-            className="input" 
-            placeholder="Search products..." 
-            style={{ padding: '8px 12px', fontSize: '0.875rem', width: '200px' }}
+          <input
+            type="search"
+            aria-label="Search products"
+            className="input"
+            placeholder="Search products..."
             value={searchFilter}
             onChange={(e) => {
               setSearchFilter(e.target.value);
               setPage(1);
             }}
           />
-          <input type="file" accept=".csv" ref={fileInputRef} style={{ display: 'none' }} onChange={handleFileUpload} />
-          <button className="btn btn-outline flex items-center gap-xs" onClick={() => fileInputRef.current?.click()}>
-            <UploadCloud size={20} /> Import CSV
+          <input
+            type="file"
+            accept=".csv"
+            ref={fileInputRef}
+            aria-label="Upload product CSV file"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleFileUpload(e)}
+          />
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <UploadCloud size={16} aria-hidden="true" /> Import CSV
           </button>
-          <Link to="/admin/products/add" className="btn btn-primary flex items-center gap-xs">
-            <Plus size={20} /> Add Product
+          <Link to="/admin/products/add" className="btn btn-primary btn-sm">
+            <Plus size={16} aria-hidden="true" /> Add Product
           </Link>
         </div>
       </div>
 
-      {/* Bulk action bar */}
       {selectedProducts.length > 0 && (
-        <div className="flex gap-sm items-center" style={{ backgroundColor: 'var(--color-white)', padding: '12px 20px', borderRadius: '12px', border: '1px solid var(--color-gray-200)', marginBottom: '16px' }}>
-          <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>{selectedProducts.length} selected</span>
-          <select 
-            className="input" 
-            style={{ padding: '8px', fontSize: '0.875rem', minWidth: '150px' }}
+        <div className="admin-bulk-bar">
+          <span style={{ fontSize: '0.875rem', fontWeight: 700 }}>{selectedProducts.length} selected</span>
+          <select
+            aria-label="Bulk product action"
+            className="input"
+            style={{ width: 'auto', minHeight: '36px' }}
             value={bulkAction}
             onChange={(e) => setBulkAction(e.target.value)}
           >
-            <option value="">Bulk action...</option>
+            <option value="">Choose action...</option>
             <option value="activate">Activate All</option>
             <option value="deactivate">Deactivate All</option>
             <option value="delete">Delete All</option>
           </select>
-          <button 
-            className="btn btn-primary" 
-            style={{ padding: '8px 16px', fontSize: '0.875rem' }} 
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
             onClick={() => {
-              if (!bulkAction) { toast.error('Select an action'); return; }
+              if (!bulkAction) {
+                toast.error('Select a bulk action');
+                return;
+              }
               setBulkConfirmOpen(true);
             }}
             disabled={!bulkAction}
           >
             Apply
           </button>
-          <button className="btn btn-outline" style={{ padding: '8px 16px', fontSize: '0.875rem' }} onClick={() => setSelectedProducts([])}>
-            Clear Selection
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => setSelectedProducts([])}>
+            Clear
           </button>
         </div>
       )}
 
       {loading ? (
-        <div>Loading products...</div>
+        <div
+          className="grid gap-md"
+          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}
+          aria-busy="true"
+          aria-label="Loading products"
+        >
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className="skeleton" style={{ height: '300px', borderRadius: 'var(--radius-lg)' }} />
+          ))}
+        </div>
       ) : (
         <div>
-          <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+          <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
             {products.map((product) => (
-              <div key={product._id} style={{ 
-                background: '#fff', 
-                borderRadius: '16px', 
-                border: '1px solid #e5e7eb',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden'
-              }}>
-                <div style={{ height: '160px', background: 'var(--color-gray-100)', position: 'relative' }}>
-                  <div style={{ position: 'absolute', top: '8px', left: '8px', zIndex: 2 }}>
-                    <input 
-                      type="checkbox" 
+              <article
+                key={product._id}
+                className="admin-card"
+                style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
+              >
+                <div style={{ height: '180px', background: 'var(--color-surface-subtle)', position: 'relative' }}>
+                  <div style={{ position: 'absolute', top: '10px', left: '10px', zIndex: 2 }}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${product.productName}`}
                       checked={selectedProducts.includes(product._id)}
                       onChange={(e) => {
-                        if (e.target.checked) setSelectedProducts(prev => [...prev, product._id]);
-                        else setSelectedProducts(prev => prev.filter(id => id !== product._id));
+                        if (e.target.checked) setSelectedProducts((prev) => [...prev, product._id]);
+                        else setSelectedProducts((prev) => prev.filter((id) => id !== product._id));
                       }}
-                      style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+                      style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#0b0b0c' }}
                     />
                   </div>
                   {product.productImages?.[0]?.url ? (
@@ -189,70 +233,97 @@ const AdminProducts = () => {
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
                   ) : (
-                    <div className="flex items-center justify-center" style={{ width: '100%', height: '100%', color: '#9ca3af' }}>No Image</div>
+                    <div className="flex items-center justify-center" style={{ width: '100%', height: '100%', color: 'var(--color-gray-500)', fontSize: '0.85rem' }}>
+                      No Image
+                    </div>
                   )}
-                  <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
+                  <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
                     <button
-                      onClick={() => setStatusConfirmId(product._id)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '8px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        backgroundColor: product.isActive ? '#dcfce7' : '#fee2e2',
-                        color: product.isActive ? '#16a34a' : '#ef4444',
-                        border: 'none',
-                        cursor: 'pointer',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
-                      }}>
+                      type="button"
+                      className={`admin-pill ${product.isActive ? 'active' : 'inactive'}`}
+                      aria-label={`Toggle visibility for ${product.productName}`}
+                      onClick={() => setStatusConfirmTarget(product)}
+                    >
                       {product.isActive ? 'Active' : 'Inactive'}
                     </button>
                   </div>
                 </div>
-                
+
                 <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                  <h3 style={{ fontSize: '1.1rem', margin: '0 0 8px', fontWeight: 700, color: '#111827', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{product.productName}</h3>
-                  
-                  <div className="flex justify-between" style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: '16px', flex: 1 }}>
-                    <span>Stock: <strong>{product.totalStock || 0}</strong></span>
-                    <span>Sold: <strong>{product.totalSold || 0}</strong></span>
+                  <h2
+                    style={{
+                      fontFamily: 'var(--font-body)',
+                      fontSize: '0.975rem',
+                      margin: '0 0 8px',
+                      fontWeight: 700,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {product.productName}
+                  </h2>
+
+                  <div className="flex justify-between tabular-nums" style={{ fontSize: '0.825rem', color: 'var(--color-gray-500)', marginBottom: '16px', flex: 1 }}>
+                    <span>
+                      Stock: <strong style={{ color: 'var(--color-ink)' }}>{product.totalStock || 0}</strong>
+                    </span>
+                    <span>
+                      Sold: <strong style={{ color: 'var(--color-ink)' }}>{product.totalSold || 0}</strong>
+                    </span>
                   </div>
-                  
-                  <div className="flex gap-sm items-center" style={{ borderTop: '1px solid #f3f4f6', paddingTop: '16px' }}>
-                    <Link to={`/admin/products/${product._id}/edit`} className="btn btn-outline" style={{ flex: 1, padding: '8px', fontSize: '0.85rem' }}>
-                      <Edit size={16} /> Edit
+
+                  <div className="flex gap-xs items-center" style={{ borderTop: '1px solid var(--color-border)', paddingTop: '14px' }}>
+                    <Link to={`/admin/products/${product._id}/edit`} className="btn btn-outline btn-sm flex-1">
+                      <Edit size={14} aria-hidden="true" /> Edit
                     </Link>
-                    <Link to={`/admin/products/${product._id}/variants`} className="btn btn-outline" style={{ flex: 1, padding: '8px', fontSize: '0.85rem' }}>
+                    <Link to={`/admin/products/${product._id}/variants`} className="btn btn-outline btn-sm flex-1">
                       Variants
                     </Link>
-                    <button className="btn btn-outline" style={{ padding: '8px', color: '#ef4444', borderColor: '#fee2e2', background: '#fef2f2' }} onClick={() => handleDelete(product._id)}>
-                      <Trash2 size={16} />
+                    <button
+                      type="button"
+                      className="admin-icon-btn danger"
+                      aria-label={`Delete ${product.productName}`}
+                      onClick={() => setDeleteTarget(product)}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
-              </div>
+              </article>
             ))}
+
             {products.length === 0 && (
-              <div style={{ padding: '60px 20px', textAlign: 'center', background: '#fff', borderRadius: '16px', border: '1px solid #e5e7eb', gridColumn: '1 / -1' }}>
-                <Package size={48} style={{ margin: '0 auto 16px', color: '#d1d5db' }} />
-                <h3 style={{ fontSize: '1.25rem', margin: '0 0 8px' }}>No products found</h3>
-                <p style={{ color: '#6b7280', margin: 0 }}>Add a new product to start selling.</p>
+              <div className="admin-card empty-state" style={{ gridColumn: '1 / -1' }}>
+                <div className="empty-state-icon">
+                  <Package size={32} aria-hidden="true" />
+                </div>
+                <h3>No products found</h3>
+                <p>Add a new product or adjust your active filters.</p>
+                <Link to="/admin/products/add" className="btn btn-primary btn-sm">
+                  <Plus size={15} aria-hidden="true" /> Add Product
+                </Link>
               </div>
             )}
           </div>
 
           {totalPages > 1 && (
-            <div className="flex justify-between items-center" style={{ padding: '16px', marginTop: '24px', background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
+            <div className="admin-card admin-table-footer" style={{ marginTop: '20px', borderTop: '1px solid var(--color-border)' }}>
               <button
-                className="btn btn-outline"
+                type="button"
+                className="btn btn-outline btn-sm"
                 disabled={page === 1}
                 onClick={() => setPage(page - 1)}
               >
                 Previous
               </button>
-              <span>Page {page} of {totalPages}</span>
+              <span className="tabular-nums">
+                Page {page} of {totalPages}
+              </span>
               <button
-                className="btn btn-outline"
+                type="button"
+                className="btn btn-outline btn-sm"
                 disabled={page === totalPages}
                 onClick={() => setPage(page + 1)}
               >
@@ -263,90 +334,102 @@ const AdminProducts = () => {
         </div>
       )}
 
-      {/* Status Confirmation Modal */}
-      {statusConfirmId && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
-          display: 'flex', alignItems: 'center', justifyContent: 'center'
-        }}>
-          <div style={{
-            backgroundColor: 'var(--color-white)', padding: '24px', borderRadius: '16px',
-            width: '100%', maxWidth: '380px', margin: '16px'
-          }}>
-            <h3 style={{ marginBottom: '12px' }}>Confirm Status Change</h3>
-            <p style={{ fontSize: '0.9rem', color: '#6b7280', marginBottom: '24px' }}>
-              Are you sure you want to toggle the status of this product?
-            </p>
-            <div className="flex gap-sm">
-              <button className="btn btn-primary" style={{ flex: 1 }} onClick={async () => {
-                try {
-                  const product = products.find(p => p._id === statusConfirmId);
-                  await api.patch(`/products/${statusConfirmId}/status`, { status: !product?.isActive });
-                  fetchProducts();
-                } catch {
-                  toast.error('Failed to update product status');
-                }
-                setStatusConfirmId(null);
-              }}>Confirm</button>
-              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setStatusConfirmId(null)}>Cancel</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Bulk Action Confirmation Modal */}
-      {bulkConfirmOpen && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
-          display: 'flex', alignItems: 'center', justifyContent: 'center'
-        }}>
-          <div style={{
-            backgroundColor: 'var(--color-white)', padding: '28px', borderRadius: '16px',
-            width: '100%', maxWidth: '420px', margin: '16px',
-            boxShadow: '0 20px 60px rgba(0,0,0,0.2)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-              <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <AlertTriangle size={22} color="#d97706" />
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>Confirm Bulk Action</h3>
-                <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#6b7280' }}>{selectedProducts.length} products selected</p>
-              </div>
-            </div>
-            <p style={{ fontSize: '0.9rem', color: '#374151', marginBottom: '24px' }}>
-              {bulkAction === 'delete' 
-                ? `Are you sure you want to delete ${selectedProducts.length} product${selectedProducts.length !== 1 ? 's' : ''}? This cannot be undone.`
-                : `Are you sure you want to ${bulkAction} ${selectedProducts.length} product${selectedProducts.length !== 1 ? 's' : ''}?`
+      <Modal
+        isOpen={Boolean(statusConfirmTarget)}
+        onClose={() => setStatusConfirmTarget(null)}
+        title="Update Product Visibility"
+        maxWidth="380px"
+      >
+        <p style={{ fontSize: '0.9rem', color: 'var(--color-gray-600)', marginBottom: '22px' }}>
+          {statusConfirmTarget?.isActive
+            ? `Hide "${statusConfirmTarget.productName}" from the storefront?`
+            : `Publish "${statusConfirmTarget?.productName}" to the storefront?`}
+        </p>
+        <div className="flex gap-sm">
+          <button
+            type="button"
+            className="btn btn-primary flex-1"
+            onClick={async () => {
+              if (!statusConfirmTarget) return;
+              const target = statusConfirmTarget;
+              setStatusConfirmTarget(null);
+              try {
+                await api.patch(`/products/${target._id}/status`, { status: !target.isActive });
+                toast.success('Product status updated');
+                await fetchProducts();
+              } catch {
+                toast.error('Failed to update product status');
               }
-            </p>
-            <div className="flex gap-sm">
-              <button className="btn btn-primary" style={{ flex: 1 }} onClick={async () => {
-                try {
-                  const promises = selectedProducts.map(id => 
+            }}
+          >
+            Confirm
+          </button>
+          <button type="button" className="btn btn-outline flex-1" onClick={() => setStatusConfirmTarget(null)}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete Product?"
+        maxWidth="380px"
+      >
+        <p style={{ fontSize: '0.9rem', color: 'var(--color-gray-600)', marginBottom: '22px' }}>
+          Delete <strong>{deleteTarget?.productName}</strong>? Its variants will also be deactivated.
+        </p>
+        <div className="flex gap-sm">
+          <button type="button" className="btn btn-danger flex-1" onClick={() => void executeDelete()}>
+            Delete
+          </button>
+          <button type="button" className="btn btn-outline flex-1" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={bulkConfirmOpen}
+        onClose={() => setBulkConfirmOpen(false)}
+        title="Confirm Bulk Action"
+        maxWidth="420px"
+      >
+        <p style={{ fontSize: '0.9rem', color: 'var(--color-gray-600)', marginBottom: '22px' }}>
+          {bulkAction === 'delete'
+            ? `Permanently delete ${selectedProducts.length} selected product${selectedProducts.length !== 1 ? 's' : ''}?`
+            : `${bulkAction === 'activate' ? 'Activate' : 'Deactivate'} ${selectedProducts.length} selected product${selectedProducts.length !== 1 ? 's' : ''}?`}
+        </p>
+        <div className="flex gap-sm">
+          <button
+            type="button"
+            className={`btn flex-1 ${bulkAction === 'delete' ? 'btn-danger' : 'btn-primary'}`}
+            onClick={async () => {
+              setBulkConfirmOpen(false);
+              try {
+                await Promise.all(
+                  selectedProducts.map((id) =>
                     bulkAction === 'delete'
                       ? api.delete(`/products/${id}`)
                       : api.patch(`/products/${id}/status`, { status: bulkAction === 'activate' })
-                  );
-                  await Promise.all(promises);
-                  toast.success(`Successfully ${bulkAction === 'delete' ? 'deleted' : 'updated'} ${selectedProducts.length} products`);
-                  setSelectedProducts([]);
-                  setBulkAction('');
-                  fetchProducts();
-                } catch {
-                  toast.error('Failed to perform bulk action');
-                }
-                setBulkConfirmOpen(false);
-              }}>
-                {bulkAction === 'delete' ? 'Delete All' : `Apply to All`}
-              </button>
-              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setBulkConfirmOpen(false)}>Cancel</button>
-            </div>
-          </div>
+                  )
+                );
+                toast.success(`Updated ${selectedProducts.length} products`);
+                setSelectedProducts([]);
+                setBulkAction('');
+                await fetchProducts();
+              } catch {
+                toast.error('Failed to perform bulk action');
+              }
+            }}
+          >
+            Confirm
+          </button>
+          <button type="button" className="btn btn-outline flex-1" onClick={() => setBulkConfirmOpen(false)}>
+            Cancel
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

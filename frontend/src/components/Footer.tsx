@@ -1,74 +1,81 @@
-import { useState } from 'react';
-import { Mail } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { toast } from 'react-hot-toast';
+import { useAuth } from '../context/AuthContext';
 import './Footer.css';
 
 const Footer = () => {
-  const [email, setEmail] = useState('');
-  
+  const { user, isAdmin } = useAuth();
+  const currentYear = new Date().getFullYear();
+
   return (
     <footer className="site-footer">
-      {/* Newsletter Strip */}
-      <div className="newsletter-strip">
-        <div className="container flex items-center justify-between">
-          <h2 className="newsletter-title">STAY UPTO DATE ABOUT<br/>OUR LATEST OFFERS</h2>
-            <form className="newsletter-form flex flex-col gap-sm" onSubmit={(e) => { e.preventDefault(); toast.success('Subscribed to newsletter!'); setEmail(''); }}>
-              <div className="input-group">
-                <Mail size={20} className="mail-icon" />
-                <input type="email" placeholder="Enter your email address" className="input" value={email} onChange={(e) => setEmail(e.target.value)} required />
-              </div>
-              <button type="submit" className="btn btn-secondary" style={{ width: '100%', backgroundColor: 'white', color: 'black' }}>Subscribe to Newsletter</button>
-            </form>
+      {/* Functional Editorial Collection CTA Banner (replaces dead newsletter form) */}
+      <div className="container">
+        <div className="footer-cta-banner">
+          <div className="footer-cta-copy">
+            <span className="footer-cta-eyebrow">NEW SEASON EDIT</span>
+            <h2 className="footer-cta-title">ELEVATE YOUR EVERYDAY WARDROBE</h2>
+          </div>
+          <div className="footer-cta-actions">
+            <Link to="/shop?new=true" className="btn footer-cta-primary">
+              Shop New Arrivals <ArrowUpRight size={17} aria-hidden="true" />
+            </Link>
+            <Link to="/shop?sort=top-selling" className="btn footer-cta-secondary">
+              Explore Top Selling
+            </Link>
+          </div>
         </div>
       </div>
 
       <div className="footer-main container">
         <div className="footer-brand">
-          <h1>SHOP.CO</h1>
-          <p>We have clothes that suits your style and which you're proud to wear. From women to men.</p>
-          <div className="social-icons flex gap-sm">
-            <a href="#"><span>TW</span></a>
-            <a href="#"><span>FB</span></a>
-            <a href="#"><span>IG</span></a>
-            <a href="#"><span>GH</span></a>
-          </div>
+          <Link to="/" className="footer-logo">
+            SHOP.CO
+          </Link>
+          <p className="footer-tagline">
+            Thoughtfully crafted apparel designed for modern everyday wardrobes — built with enduring fabrics and clean silhouettes.
+          </p>
         </div>
 
         <div className="footer-links">
           <div className="link-column">
-            <h3>COMPANY</h3>
-            <Link to="/">About</Link>
-            <Link to="/">Features</Link>
-            <Link to="/">Works</Link>
-            <Link to="/">Career</Link>
+            <h3>Catalog</h3>
+            <Link to="/shop">All Products</Link>
+            <Link to="/shop?new=true">New Arrivals</Link>
+            <Link to="/shop?sort=top-selling">Top Selling</Link>
+            <Link to="/shop?sort=price">Price: Low to High</Link>
           </div>
           <div className="link-column">
-            <h3>HELP</h3>
-            <Link to="/">Customer Support</Link>
-            <Link to="/">Delivery Details</Link>
-            <Link to="/">Terms & Conditions</Link>
-            <Link to="/">Privacy Policy</Link>
+            <h3>Dress Styles</h3>
+            <Link to="/shop?style=Casual">Casual</Link>
+            <Link to="/shop?style=Formal">Formal</Link>
+            <Link to="/shop?style=Party">Party</Link>
+            <Link to="/shop?style=Gym">Gym</Link>
           </div>
           <div className="link-column">
-            <h3>FAQ</h3>
-            <Link to="/">Account</Link>
-            <Link to="/">Manage Deliveries</Link>
-            <Link to="/profile/orders">Orders</Link>
-            <Link to="/">Payments</Link>
-          </div>
-          <div className="link-column">
-            <h3>RESOURCES</h3>
-            <Link to="/">Free eBooks</Link>
-            <Link to="/">Development Tutorial</Link>
-            <Link to="/">How to - Blog</Link>
-            <Link to="/">Youtube Playlist</Link>
+            <h3>Account</h3>
+            {user ? (
+              <>
+                <Link to="/profile">My Profile</Link>
+                <Link to="/profile/orders">Order History</Link>
+                <Link to="/profile/addresses">Saved Addresses</Link>
+                {isAdmin && <Link to="/admin">Admin Console</Link>}
+              </>
+            ) : (
+              <>
+                <Link to="/auth/login">Sign In</Link>
+                <Link to="/auth/register">Create Account</Link>
+                <Link to="/cart">Shopping Bag</Link>
+                <Link to="/checkout">Guest Checkout</Link>
+              </>
+            )}
           </div>
         </div>
       </div>
-      
-      <div className="footer-bottom container flex items-center justify-center" style={{ paddingTop: '20px' }}>
-        <p>Shop.co © 2000-2023, All Rights Reserved</p>
+
+      <div className="footer-bottom container">
+        <p>© {currentYear} SHOP.CO. All rights reserved.</p>
+        <p className="footer-bottom-meta">Secured payments via Stripe & Cash on Delivery</p>
       </div>
     </footer>
   );

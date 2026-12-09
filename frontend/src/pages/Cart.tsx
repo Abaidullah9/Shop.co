@@ -1,103 +1,173 @@
-
-import { useCart } from '../context/CartContext';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Trash2, Minus, Plus } from 'lucide-react';
+import { Trash2, Minus, Plus, ShoppingBag, ArrowRight } from 'lucide-react';
+import { toast } from 'react-hot-toast';
+import type { CartItem } from '@shared/types';
+import { useCart } from '../context/CartContext';
 import './Cart.css';
 
 const Cart = () => {
   const { cart, loading, updateQuantity, removeItem } = useCart();
   const navigate = useNavigate();
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  if (loading) return <div className="container" style={{ padding: '100px 0', textAlign: 'center' }}>Loading your cart...</div>;
-  
-  if (!cart || !cart.products || cart.products.length === 0) {
+  if (loading) {
     return (
-      <div className="container empty-cart">
-        <h2>Your cart is empty</h2>
-        <p>Looks like you haven't added anything to your cart yet.</p>
-        <Link to="/shop" className="btn btn-primary" style={{ marginTop: '20px' }}>Continue Shopping</Link>
+      <div className="container cart-page" aria-busy="true" aria-label="Loading shopping bag">
+        <div className="skeleton cart-skeleton-title" />
+        <div className="cart-layout">
+          <div className="cart-items-list">
+            <div className="skeleton cart-skeleton-row" />
+            <div className="skeleton cart-skeleton-row" />
+          </div>
+          <div className="cart-summary">
+            <div className="skeleton cart-skeleton-summary" />
+          </div>
+        </div>
       </div>
     );
   }
 
-  // Calculate totals from cart items
-  const subtotal = cart.products.reduce((sum: number, item: any) => {
-    return sum + (item.variantPrice * item.quantityOrderedByUser);
-  }, 0);
+  if (!cart || !cart.products || cart.products.length === 0) {
+    return (
+      <div className="container empty-state">
+        <div className="empty-state-icon">
+          <ShoppingBag size={32} aria-hidden="true" />
+        </div>
+        <h2>Your shopping bag is empty</h2>
+        <p>Explore our latest arrivals and add items you love to your bag.</p>
+        <Link to="/shop" className="btn btn-primary">
+          Explore Catalog <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </div>
+    );
+  }
 
-  const deliveryFee = 0;
-  const total = subtotal + deliveryFee;
+  const subtotal = cart.products.reduce(
+    (sum: number, item: CartItem) => sum + item.variantPrice * item.quantityOrderedByUser,
+    0
+  );
+
+  const handleQtyChange = async (variantId: string, nextQty: number) => {
+    if (nextQty < 1) return;
+    setBusyId(variantId);
+    try {
+      await updateQuantity(variantId, nextQty);
+    } catch {
+      toast.error('Could not update quantity');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRemove = async (variantId: string) => {
+    setBusyId(variantId);
+    try {
+      await removeItem(variantId);
+      toast.success('Item removed from bag');
+    } catch {
+      toast.error('Could not remove item');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <div className="container cart-page">
-      <div className="flex items-center gap-md" style={{ marginBottom: '24px' }}>
-        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+      <div className="cart-header">
+        <button type="button" className="btn-back hide-desktop" onClick={() => navigate(-1)}>
           ← Back
         </button>
-        <h1 className="cart-title" style={{ margin: 0 }}>Your cart</h1>
+        <h1 className="cart-title">Shopping Bag</h1>
       </div>
+
       <div className="cart-layout">
         <div className="cart-items-list">
-          {cart.products.map((item: any) => (
-            <div key={item.productVariantStockId} className="cart-item">
-              <img
-                src={item.productImage}
-                alt={item.productName}
-                className="cart-item-image"
-              />
-              <div className="cart-item-details">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h3 className="cart-item-name" style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>{item.productName}</h3>
-                    <p className="cart-item-attribute" style={{ color: 'var(--color-gray-500)', margin: '4px 0' }}>Size: <span style={{ color: 'var(--color-gray-500)' }}>{item.sizeName}</span></p>
-                    <p className="cart-item-attribute" style={{ color: 'var(--color-gray-500)', margin: '4px 0' }}>Color: <span style={{ color: 'var(--color-gray-500)' }}>{item.colorName}</span></p>
-                  </div>
-                  <button className="cart-item-remove" onClick={() => removeItem(item.productVariantStockId)} style={{ color: 'var(--color-red)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
-                    <Trash2 size={24} />
-                  </button>
-                </div>
-                <div className="flex justify-between items-center" style={{ marginTop: 'auto' }}>
-                  <span className="cart-item-price" style={{ fontSize: '1.5rem', fontWeight: 700 }}>${Number(item.variantPrice).toFixed(2)}</span>
-                  <div className="cart-quantity-controls flex items-center justify-between" style={{ backgroundColor: '#F0EEED', borderRadius: '62px', padding: '8px 16px', width: '120px' }}>
-                    <button onClick={() => updateQuantity(item.productVariantStockId, item.quantityOrderedByUser - 1)} disabled={item.quantityOrderedByUser <= 1} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}>
-                      <Minus size={16} />
+          {cart.products.map((item: CartItem) => {
+            const variantId = String(item.productVariantStockId);
+            const productId =
+              typeof item.productId === 'object' && item.productId !== null
+                ? item.productId._id
+                : String(item.productId || '');
+            const isBusy = busyId === variantId;
+
+            return (
+              <article key={variantId} className={`cart-item${isBusy ? ' is-busy' : ''}`}>
+                <Link to={productId ? `/shop/${productId}` : '/shop'} className="cart-item-image-link">
+                  <img src={item.productImage} alt={item.productName} className="cart-item-image" />
+                </Link>
+
+                <div className="cart-item-details">
+                  <div className="cart-item-top">
+                    <div>
+                      <Link to={productId ? `/shop/${productId}` : '/shop'} className="cart-item-name">
+                        {item.productName}
+                      </Link>
+                      <p className="cart-item-meta">
+                        Size: <span>{item.sizeName}</span> · Color: <span>{item.colorName}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="cart-item-remove"
+                      disabled={isBusy}
+                      aria-label={`Remove ${item.productName} from bag`}
+                      onClick={() => void handleRemove(variantId)}
+                    >
+                      <Trash2 size={18} aria-hidden="true" />
                     </button>
-                    <span style={{ fontWeight: 500 }}>{item.quantityOrderedByUser}</span>
-                    <button onClick={() => updateQuantity(item.productVariantStockId, item.quantityOrderedByUser + 1)} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}>
-                      <Plus size={16} />
-                    </button>
+                  </div>
+
+                  <div className="cart-item-bottom">
+                    <span className="cart-item-price tabular-nums">
+                      ${Number(item.variantPrice * item.quantityOrderedByUser).toFixed(2)}
+                    </span>
+                    <div className="cart-quantity-controls">
+                      <button
+                        type="button"
+                        aria-label={`Decrease quantity for ${item.productName}`}
+                        onClick={() => void handleQtyChange(variantId, item.quantityOrderedByUser - 1)}
+                        disabled={isBusy || item.quantityOrderedByUser <= 1}
+                      >
+                        <Minus size={15} aria-hidden="true" />
+                      </button>
+                      <span className="tabular-nums">{item.quantityOrderedByUser}</span>
+                      <button
+                        type="button"
+                        aria-label={`Increase quantity for ${item.productName}`}
+                        onClick={() => void handleQtyChange(variantId, item.quantityOrderedByUser + 1)}
+                        disabled={isBusy}
+                      >
+                        <Plus size={15} aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
-          ))}
+              </article>
+            );
+          })}
         </div>
-        <div className="cart-summary" style={{ border: '1px solid var(--color-gray-100)', borderRadius: '20px', padding: '24px', height: 'fit-content' }}>
-          <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '24px' }}>Order Summary</h2>
-          <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', color: 'var(--color-gray-500)', fontSize: '1.25rem' }}>
-            <span className="summary-label">Subtotal</span>
-            <span className="summary-value" style={{ color: 'var(--color-black)', fontWeight: 700 }}>${subtotal.toFixed(2)}</span>
+
+        <aside className="cart-summary" aria-label="Order summary">
+          <h2>Order Summary</h2>
+          <div className="summary-row">
+            <span>Subtotal</span>
+            <span className="summary-value tabular-nums">${subtotal.toFixed(2)}</span>
           </div>
-          {deliveryFee > 0 && (
-            <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '24px', color: 'var(--color-gray-500)', fontSize: '1.25rem' }}>
-              <span className="summary-label">Delivery Fee</span>
-              <span className="summary-value" style={{ color: 'var(--color-black)', fontWeight: 700 }}>${deliveryFee.toFixed(2)}</span>
-            </div>
-          )}
-          <hr className="divider" style={{ margin: '24px 0' }} />
-          <div className="summary-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '24px' }}>
-            <span className="summary-label" style={{ color: 'var(--color-black)', fontSize: '1.25rem' }}>Total</span>
-            <span className="summary-value" style={{ fontSize: '1.5rem', fontWeight: 700 }}>${Math.max(0, total).toFixed(2)}</span>
+          <div className="summary-row">
+            <span>Shipping</span>
+            <span className="summary-free">Complimentary</span>
+          </div>
+          <hr className="divider cart-summary-divider" />
+          <div className="summary-row summary-row-total">
+            <span>Total</span>
+            <span className="tabular-nums">${Math.max(0, subtotal).toFixed(2)}</span>
           </div>
 
-          <Link
-            to="/checkout"
-            className="btn btn-primary"
-            style={{ width: '100%', padding: '16px', borderRadius: '62px', fontSize: '1.125rem', display: 'flex', justifyContent: 'center' }}
-          >
-            Proceed to Checkout →
+          <Link to="/checkout" className="btn btn-primary cart-checkout-btn">
+            Proceed to Checkout <ArrowRight size={17} aria-hidden="true" />
           </Link>
-        </div>
+        </aside>
       </div>
     </div>
   );

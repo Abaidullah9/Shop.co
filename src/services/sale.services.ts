@@ -1,77 +1,94 @@
-import { StatusCode } from "../utils/helper/constants/enum";
+import { StatusCode, DiscountType } from "../utils/helper/constants/enum";
 import { AppError } from "../utils/helper/AppError";
 import saleModel from "../models/sale.model";
-import { CreateSaleDto } from "../utils/dtos/dtos/sale.dto";
+import { CreateSaleDto } from "../utils/dtos/sale.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
-import { DiscountType } from "../utils/helper/constants/enum";
-
-
+import { validateObjectId } from "../utils/helper/helper.functions";
 
 const addSale = async (saleData: CreateSaleDto) => {
-    if (saleData.discountValue <= 0) throw new AppError(MESSAGES.DISCOUNT_GREATER_THAN_ZERO, StatusCode.BAD_REQUEST);
-    if (saleData.discountType === DiscountType.PERCENTAGE && saleData.discountValue > 100) throw new AppError(MESSAGES.PERCENTAGE_DISCOUNT_EXCEED, StatusCode.BAD_REQUEST);
-    if (new Date(saleData.startDate) >= new Date(saleData.endDate)) throw new AppError(MESSAGES.END_DATE_AFTER_START_DATE, StatusCode.BAD_REQUEST);
+    if (saleData.discountValue <= 0) {
+        throw new AppError(MESSAGES.DISCOUNT_GREATER_THAN_ZERO, StatusCode.BAD_REQUEST);
+    }
+    if (saleData.discountType === DiscountType.PERCENTAGE && saleData.discountValue > 100) {
+        throw new AppError(MESSAGES.PERCENTAGE_DISCOUNT_EXCEED, StatusCode.BAD_REQUEST);
+    }
+    if (new Date(saleData.startDate) >= new Date(saleData.endDate)) {
+        throw new AppError(MESSAGES.END_DATE_AFTER_START_DATE, StatusCode.BAD_REQUEST);
+    }
 
-    const sale = await saleModel.create(saleData);
-    return sale;
-}
+    return saleModel.create(saleData);
+};
 
-const getAllSale = async (isAdminUser: boolean = false) => {
-    const query: any = {};
+const getAllSale = async (isAdminUser = false) => {
+    const query: Record<string, unknown> = {};
     if (!isAdminUser) {
         const now = new Date();
         query.isActive = true;
         query.startDate = { $lte: now };
         query.endDate = { $gt: now };
     }
-    const allSales = await saleModel.find(query);
-    return allSales;
-}
+    return saleModel.find(query).sort({ createdAt: -1 });
+};
 
-const getSaleById = async (_id: string, isAdminUser: boolean = false) => {
-    const query: any = { _id };
+const getSaleById = async (_id: string, isAdminUser = false) => {
+    validateObjectId(_id, "sale ID");
+    const query: Record<string, unknown> = { _id };
     if (!isAdminUser) {
         const now = new Date();
         query.isActive = true;
         query.startDate = { $lte: now };
         query.endDate = { $gt: now };
     }
-    const saleId = await saleModel.findOne(query);
-    return saleId;
-}
+    return saleModel.findOne(query);
+};
 
 const updateSale = async (_id: string, updateData: Partial<CreateSaleDto>) => {
-    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    
-    if (updateData.discountValue !== undefined && updateData.discountValue <= 0) throw new AppError(MESSAGES.DISCOUNT_GREATER_THAN_ZERO, StatusCode.BAD_REQUEST);
-    if (updateData.discountType === DiscountType.PERCENTAGE && updateData.discountValue !== undefined && updateData.discountValue > 100) throw new AppError(MESSAGES.PERCENTAGE_DISCOUNT_EXCEED, StatusCode.BAD_REQUEST);
-    if (updateData.startDate && updateData.endDate) {
-        if (new Date(updateData.startDate) >= new Date(updateData.endDate)) throw new AppError(MESSAGES.END_DATE_AFTER_START_DATE, StatusCode.BAD_REQUEST);
+    validateObjectId(_id, "sale ID");
+
+    const existing = await saleModel.findById(_id);
+    if (!existing) throw new AppError(MESSAGES.SALE_NOT_FOUND, StatusCode.NOT_FOUND);
+
+    // Cross-field validation on merged values to prevent partial-update bypass
+    const nextType = updateData.discountType ?? existing.discountType;
+    const nextValue = updateData.discountValue ?? existing.discountValue;
+    const nextStart = updateData.startDate ? new Date(updateData.startDate) : existing.startDate;
+    const nextEnd = updateData.endDate ? new Date(updateData.endDate) : existing.endDate;
+
+    if (nextValue <= 0) {
+        throw new AppError(MESSAGES.DISCOUNT_GREATER_THAN_ZERO, StatusCode.BAD_REQUEST);
+    }
+    if (nextType === DiscountType.PERCENTAGE && nextValue > 100) {
+        throw new AppError(MESSAGES.PERCENTAGE_DISCOUNT_EXCEED, StatusCode.BAD_REQUEST);
+    }
+    if (nextStart >= nextEnd) {
+        throw new AppError(MESSAGES.END_DATE_AFTER_START_DATE, StatusCode.BAD_REQUEST);
     }
 
-    const updatedSale = await saleModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
+    const updatedSale = await saleModel.findByIdAndUpdate(_id, updateData, {
+        returnDocument: "after",
+        runValidators: true,
+    });
     if (!updatedSale) throw new AppError(MESSAGES.SALE_NOT_FOUND, StatusCode.NOT_FOUND);
-    
     return updatedSale;
-}
+};
 
 const deleteSale = async (_id: string) => {
-    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    
+    validateObjectId(_id, "sale ID");
     const saleId = await saleModel.findByIdAndDelete(_id);
     if (!saleId) throw new AppError(MESSAGES.SALE_NOT_FOUND, StatusCode.NOT_FOUND);
-    
     return saleId;
-}
+};
 
 const updateStatus = async (_id: string, isActive: boolean) => {
-    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    
-    const updatedSale = await saleModel.findByIdAndUpdate(_id, { isActive }, { returnDocument: 'after' });
+    validateObjectId(_id, "sale ID");
+    const updatedSale = await saleModel.findByIdAndUpdate(
+        _id,
+        { isActive },
+        { returnDocument: "after", runValidators: true }
+    );
     if (!updatedSale) throw new AppError(MESSAGES.SALE_NOT_FOUND, StatusCode.NOT_FOUND);
-    
     return updatedSale;
-}
+};
 
 export default {
     addSale,
@@ -79,6 +96,5 @@ export default {
     getSaleById,
     updateSale,
     deleteSale,
-    updateStatus
-}
-
+    updateStatus,
+};

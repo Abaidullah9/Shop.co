@@ -1,10 +1,9 @@
 import { Request, Response } from "express";
 import catchAsync from "../utils/helper/catchAsync";
-import { CreateCategoryDto } from "../utils/dtos/dtos/category.dto";
+import { CreateCategoryDto } from "../utils/dtos/category.dto";
 import categoryServices from "../services/category.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";
-import roleModel from "../models/role.model";
 
 const addCategory = catchAsync(async (req: Request, res: Response) => {
     const body: CreateCategoryDto = req.body;
@@ -13,30 +12,19 @@ const addCategory = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getAllCategory = catchAsync(async (req: Request, res: Response) => {
-    let isAdminUser = false;
-    if (req.user) {
-        const role = await roleModel.findById(req.user.userRole);
-        if (role && role.roleName.toLowerCase() === "admin") isAdminUser = true;
-    }
-    const allCategories = await categoryServices.getAllCategory(isAdminUser);
+    const allCategories = await categoryServices.getAllCategory(Boolean(req.isAdmin));
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ALL_CATEGORYS_FETCHED_SUCCESSFULLY, data: allCategories });
 });
 
 const getCategoryById = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    let isAdminUser = false;
-    if (req.user) {
-        const role = await roleModel.findById(req.user.userRole);
-        if (role && role.roleName.toLowerCase() === "admin") isAdminUser = true;
-    }
-    const categoryById = await categoryServices.getCategoryById(_id as string, isAdminUser);
+    const categoryById = await categoryServices.getCategoryById(_id as string, Boolean(req.isAdmin));
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.CATEGORY_FETCHED_SUCCESSFULLY, data: categoryById });
 });
 
 const updateCategory = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    const updateData = req.body;
-    const updatedCategory = await categoryServices.updateCategory(_id as string, updateData);
+    const updatedCategory = await categoryServices.updateCategory(_id as string, req.body);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.CATEGORY_UPDATED_SUCCESSFULLY, data: updatedCategory });
 });
 
@@ -51,6 +39,5 @@ export default {
     getAllCategory,
     getCategoryById,
     updateCategory,
-    deleteCategory
-}
-
+    deleteCategory,
+};

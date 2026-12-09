@@ -1,10 +1,9 @@
 import { Request, Response } from "express";
 import catchAsync from "../utils/helper/catchAsync";
-import { CreateSizeDto } from "../utils/dtos/dtos/size.dto";
+import { CreateSizeDto } from "../utils/dtos/size.dto";
 import sizeServices from "../services/size.services";
 import { MESSAGES } from "../utils/helper/constants/messages";
 import { StatusCode } from "../utils/helper/constants/enum";
-import roleModel from "../models/role.model";
 
 const addSize = catchAsync(async (req: Request, res: Response) => {
     const body: CreateSizeDto = req.body;
@@ -13,30 +12,19 @@ const addSize = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getAllSize = catchAsync(async (req: Request, res: Response) => {
-    let isAdminUser = false;
-    if (req.user) {
-        const role = await roleModel.findById(req.user.userRole);
-        if (role && role.roleName.toLowerCase() === "admin") isAdminUser = true;
-    }
-    const allSizes = await sizeServices.getAllSize(isAdminUser);
+    const allSizes = await sizeServices.getAllSize(Boolean(req.isAdmin));
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.ALL_SIZES_FETCHED_SUCCESSFULLY, data: allSizes });
 });
 
 const getSizeById = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    let isAdminUser = false;
-    if (req.user) {
-        const role = await roleModel.findById(req.user.userRole);
-        if (role && role.roleName.toLowerCase() === "admin") isAdminUser = true;
-    }
-    const sizeById = await sizeServices.getSizeById(_id as string, isAdminUser);
+    const sizeById = await sizeServices.getSizeById(_id as string, Boolean(req.isAdmin));
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.SIZE_FETCHED_SUCCESSFULLY, data: sizeById });
 });
 
 const updateSize = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    const updateData = req.body;
-    const updatedSize = await sizeServices.updateSize(_id as string, updateData);
+    const updatedSize = await sizeServices.updateSize(_id as string, req.body);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.SIZE_UPDATED_SUCCESSFULLY, data: updatedSize });
 });
 
@@ -48,7 +36,7 @@ const deleteSize = catchAsync(async (req: Request, res: Response) => {
 
 const updateStatus = catchAsync(async (req: Request, res: Response) => {
     const { _id } = req.params;
-    const { status } = req.body;
+    const status = (req.body.status ?? req.body.isActive) as boolean;
     const updatedSize = await sizeServices.updateStatus(_id as string, status);
     res.status(StatusCode.OK).json({ success: true, message: MESSAGES.SIZE_STATUS_UPDATED_SUCCESSFULLY, data: updatedSize });
 });
@@ -59,6 +47,5 @@ export default {
     getSizeById,
     updateSize,
     deleteSize,
-    updateStatus
-}
-
+    updateStatus,
+};

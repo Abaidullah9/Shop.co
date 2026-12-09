@@ -1,40 +1,39 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Package, User, MapPin, CreditCard, Copy, FileText } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { ORDER_TRANSITIONS, type Order, type OrderStatus } from '@shared/types';
 import api from '../../services/api';
+import { copyToClipboard } from '../../utils/clipboard';
 
-const ORDER_TRANSITIONS: Record<string, string[]> = {
-  'pending': ['processing', 'cancelled'],
-  'processing': ['shipped', 'cancelled'],
-  'shipped': ['delivered', 'returned'],
-  'delivered': ['returned'],
-  'cancelled': [],
-  'returned': []
-};
+const fmtMoney = (val?: number | null) => Number(val ?? 0).toFixed(2);
 
 const AdminOrderDetails = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [order, setOrder] = useState<any>(null);
+  const [order, setOrder] = useState<Order | null>(null);
+  const [adminNote, setAdminNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
-  const fetchOrder = async () => {
+  const fetchOrder = useCallback(async () => {
+    if (!id) return;
     try {
       const res = await api.get(`/orders/${id}`);
-      setOrder(res.data.data);
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to load order details');
+      const loaded: Order | null = res.data?.data ?? null;
+      setOrder(loaded);
+      setAdminNote(loaded?.adminNote || '');
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { message?: string } } };
+      toast.error(axiosErr.response?.data?.message || 'Failed to load order details');
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
-    fetchOrder();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+    void fetchOrder();
+  }, [fetchOrder]);
 
   const handleStatusChange = async (newStatus: string) => {
     if (!id || newStatus === order?.orderStatus) return;
@@ -43,54 +42,80 @@ const AdminOrderDetails = () => {
       await api.patch(`/orders/${id}/status`, { orderStatus: newStatus });
       toast.success(`Order status updated to ${newStatus}`);
       await fetchOrder();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to update order status');
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { message?: string } } };
+      toast.error(axiosErr.response?.data?.message || 'Failed to update order status');
     } finally {
       setUpdatingStatus(false);
     }
   };
 
-  if (loading) return <div style={{ padding: '32px', textAlign: 'center' }}>Loading order details...</div>;
+  const handleSaveNote = async () => {
+    if (!id || !order || adminNote === (order.adminNote || '')) return;
+    try {
+      await api.put(`/orders/${id}`, { adminNote });
+      setOrder((prev) => (prev ? { ...prev, adminNote } : prev));
+      toast.success('Internal note saved');
+    } catch {
+      toast.error('Failed to save internal note');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-md" aria-busy="true" aria-label="Loading order details">
+        <div className="skeleton" style={{ height: '42px', width: '280px' }} />
+        <div className="skeleton" style={{ height: '320px' }} />
+      </div>
+    );
+  }
   if (!order) return <div style={{ padding: '32px', textAlign: 'center' }}>Order not found.</div>;
+
+  const statusKey = (order.orderStatus?.toLowerCase() || 'pending') as OrderStatus;
+  const allowedNext = ORDER_TRANSITIONS[statusKey] || [];
+  const customerObj = typeof order.userId === 'object' && order.userId !== null ? order.userId : null;
+  const couponCode = order.coupon?.couponCode || order.coupon?.code;
+  const couponDiscount = order.coupon?.couponDiscount ?? order.coupon?.discount;
 
   return (
     <div className="admin-order-details">
       <div className="flex items-center gap-md" style={{ marginBottom: '24px', flexWrap: 'wrap' }}>
-        <button className="btn-back hide-desktop" onClick={() => navigate(-1)}>
+        <button type="button" className="btn-back hide-desktop" onClick={() => navigate(-1)}>
           ← Back
         </button>
         <h1 style={{ fontSize: '1.5rem', margin: 0 }}>
           Order #{order._id.substring(order._id.length - 8).toUpperCase()}
           <button
-            onClick={() => {
-              navigator.clipboard.writeText(order._id);
-              toast.success('Full Order ID copied');
+            type="button"
+            aria-label="Copy full order ID"
+            onClick={async () => {
+              const ok = await copyToClipboard(order._id);
+              if (ok) toast.success('Full Order ID copied');
+              else toast.error('Could not copy Order ID');
             }}
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '8px', marginLeft: '8px', color: '#9ca3af', verticalAlign: 'middle' }}
             title="Copy Full Order ID"
           >
-            <Copy size={18} />
+            <Copy size={18} aria-hidden="true" />
           </button>
         </h1>
         <select
+          aria-label="Order status"
           value={order.orderStatus}
-          onChange={(e) => handleStatusChange(e.target.value)}
-          disabled={updatingStatus}
+          onChange={(e) => void handleStatusChange(e.target.value)}
+          disabled={updatingStatus || allowedNext.length === 0}
+          className={`status-badge ${statusKey}`}
           style={{
-            padding: '8px 16px',
-            borderRadius: '40px',
-            fontSize: '0.875rem',
-            fontWeight: 600,
-            border: '2px solid',
-            borderColor: order.orderStatus?.toLowerCase() === 'pending' ? '#fbbf24' : '#10b981',
-            backgroundColor: order.orderStatus?.toLowerCase() === 'pending' ? '#fef3c7' : '#d1fae5',
-            color: order.orderStatus?.toLowerCase() === 'pending' ? '#d97706' : '#059669',
-            cursor: updatingStatus ? 'wait' : 'pointer',
-            outline: 'none'
+            padding: '7px 14px',
+            fontSize: '0.85rem',
+            border: '1px solid currentColor',
+            cursor: updatingStatus ? 'wait' : allowedNext.length === 0 ? 'default' : 'pointer',
           }}
         >
-          <option value={order.orderStatus}>{order.orderStatus.charAt(0).toUpperCase() + order.orderStatus.slice(1)}</option>
-          {ORDER_TRANSITIONS[order.orderStatus.toLowerCase()]?.map((status: string) => (
+          <option value={order.orderStatus}>
+            {order.orderStatus.charAt(0).toUpperCase() + order.orderStatus.slice(1)}
+          </option>
+          {allowedNext.map((status) => (
             <option key={status} value={status}>
               {status.charAt(0).toUpperCase() + status.slice(1)}
             </option>
@@ -99,16 +124,23 @@ const AdminOrderDetails = () => {
       </div>
 
       <div className="grid grid-cols-3 gap-lg">
-        {/* Left Column: Products */}
         <div className="col-span-2">
           <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
             <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Package size={20} /> Order Items
+              <Package size={20} aria-hidden="true" /> Order Items
             </h3>
             <div className="flex flex-col gap-md">
-              {order.products.map((item: any) => (
-                <div key={item._id} className="flex gap-md" style={{ paddingBottom: '16px', borderBottom: '1px solid var(--color-gray-100)' }}>
-                  <img src={item.productImage || 'https://placehold.co/80x80'} alt={item.productName} style={{ width: '80px', height: '80px', borderRadius: '8px', objectFit: 'cover' }} />
+              {(order.products || []).map((item, idx) => (
+                <div
+                  key={`${item.productVariantStockId}-${idx}`}
+                  className="flex gap-md"
+                  style={{ paddingBottom: '16px', borderBottom: '1px solid var(--color-gray-100)' }}
+                >
+                  <img
+                    src={item.productImage || 'https://placehold.co/80x80'}
+                    alt={item.productName}
+                    style={{ width: '80px', height: '80px', borderRadius: '8px', objectFit: 'cover' }}
+                  />
                   <div style={{ flex: 1 }}>
                     <h4 style={{ fontWeight: 500 }}>{item.productName}</h4>
                     <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem' }}>
@@ -116,42 +148,41 @@ const AdminOrderDetails = () => {
                     </p>
                     <div className="flex justify-between items-center" style={{ marginTop: '8px' }}>
                       <span>Qty: {item.quantityOrderedByUser}</span>
-                      <span style={{ fontWeight: 600 }}>${item.variantPrice.toFixed(2)}</span>
+                      <span style={{ fontWeight: 600 }}>${fmtMoney(item.variantPrice)}</span>
                     </div>
                   </div>
                 </div>
               ))}
             </div>
-            
+
             <div className="flex flex-col gap-sm" style={{ marginTop: '24px', borderTop: '1px solid var(--color-gray-100)', paddingTop: '16px' }}>
               <div className="flex justify-between" style={{ color: 'var(--color-gray-500)' }}>
                 <span>Subtotal</span>
-                <span>${order.subtotal.toFixed(2)}</span>
+                <span>${fmtMoney(order.subtotal)}</span>
               </div>
               <div className="flex justify-between" style={{ color: 'var(--color-gray-500)' }}>
                 <span>Discount</span>
-                <span>-${order.totalDiscount.toFixed(2)}</span>
+                <span>-${fmtMoney(order.totalDiscount)}</span>
               </div>
               <div className="flex justify-between" style={{ color: 'var(--color-gray-500)' }}>
                 <span>Tax</span>
-                <span>${order.tax.toFixed(2)}</span>
+                <span>${fmtMoney(order.tax)}</span>
               </div>
               <div className="flex justify-between" style={{ fontWeight: 600, fontSize: '1.125rem', marginTop: '8px', color: 'var(--color-black)' }}>
                 <span>Total</span>
-                <span>${order.total.toFixed(2)}</span>
+                <span>${fmtMoney(order.total)}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right Column: Customer & Shipping */}
         <div className="col-span-1 flex flex-col gap-lg">
           <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
             <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <User size={20} /> Customer
+              <User size={20} aria-hidden="true" /> Customer
             </h3>
-            <p style={{ fontWeight: 500 }}>{order.userId?.userName || 'Guest'}</p>
-            <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem' }}>{order.userId?.userEmail || 'N/A'}</p>
+            <p style={{ fontWeight: 500 }}>{customerObj?.userName || 'Guest'}</p>
+            <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem' }}>{customerObj?.userEmail || 'N/A'}</p>
             <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem', marginTop: '8px' }}>
               Order placed on {new Date(order.createdAt).toLocaleDateString()}
             </p>
@@ -159,14 +190,16 @@ const AdminOrderDetails = () => {
 
           <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
             <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <MapPin size={20} /> Shipping Address
+              <MapPin size={20} aria-hidden="true" /> Shipping Address
             </h3>
             {order.shippingAddress ? (
               <>
                 <p style={{ fontWeight: 500 }}>{order.shippingAddress.userName}</p>
                 <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem', marginTop: '4px' }}>
-                  {order.shippingAddress.street}<br />
-                  {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.zipcode}<br />
+                  {order.shippingAddress.street}
+                  <br />
+                  {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.zipcode}
+                  <br />
                   {order.shippingAddress.country}
                 </p>
                 <p style={{ color: 'var(--color-gray-500)', fontSize: '0.875rem', marginTop: '8px' }}>
@@ -180,7 +213,7 @@ const AdminOrderDetails = () => {
 
           <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
             <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <CreditCard size={20} /> Payment
+              <CreditCard size={20} aria-hidden="true" /> Payment
             </h3>
             <div className="flex justify-between items-center" style={{ marginBottom: '8px' }}>
               <span style={{ color: 'var(--color-gray-500)' }}>Method</span>
@@ -188,37 +221,51 @@ const AdminOrderDetails = () => {
             </div>
             <div className="flex justify-between items-center">
               <span style={{ color: 'var(--color-gray-500)' }}>Status</span>
-              <span style={{ padding: '2px 8px', borderRadius: '40px', fontSize: '0.75rem', backgroundColor: order.paymentStatus?.toLowerCase() === 'paid' ? '#d1fae5' : '#fef3c7', color: order.paymentStatus?.toLowerCase() === 'paid' ? '#10b981' : '#d97706' }}>
+              <span
+                style={{
+                  padding: '2px 8px',
+                  borderRadius: '40px',
+                  fontSize: '0.75rem',
+                  backgroundColor: order.paymentStatus?.toLowerCase() === 'paid' ? '#d1fae5' : '#fef3c7',
+                  color: order.paymentStatus?.toLowerCase() === 'paid' ? '#10b981' : '#d97706',
+                }}
+              >
                 {order.paymentStatus}
               </span>
             </div>
-            {order.coupon?.couponCode && (
+            {couponCode && (
               <div className="flex justify-between items-center" style={{ marginTop: '8px' }}>
                 <span style={{ color: 'var(--color-gray-500)' }}>Coupon</span>
-                <span style={{ fontWeight: 500, fontSize: '0.85rem' }}>{order.coupon.couponCode} (-${order.coupon.couponDiscount?.toFixed(2)})</span>
+                <span style={{ fontWeight: 500, fontSize: '0.85rem' }}>
+                  {couponCode} (-${fmtMoney(couponDiscount)})
+                </span>
               </div>
             )}
           </div>
 
-          {/* Internal Note */}
-          <div className="admin-card" style={{ padding: '24px', backgroundColor: '#fff', borderRadius: '12px' }}>
-            <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FileText size={20} /> Internal Note
-            </h3>
+          <div className="admin-card">
+            <label htmlFor="admin-internal-note" className="admin-card-title">
+              <FileText size={18} aria-hidden="true" /> Internal Note
+            </label>
             <textarea
+              id="admin-internal-note"
               className="input"
               placeholder="Add an internal note about this order..."
               rows={3}
-              defaultValue={order.adminNote || ''}
+              value={adminNote}
+              onChange={(e) => setAdminNote(e.target.value)}
               style={{ fontSize: '0.85rem', resize: 'vertical' }}
-              onBlur={async (e) => {
-                try {
-                  await api.put(`/orders/${id}`, { adminNote: e.target.value });
-                } catch (err) {
-                  console.error('Failed to save note', err);
-                }
-              }}
             />
+            {adminNote !== (order.adminNote || '') && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ marginTop: '12px', width: '100%' }}
+                onClick={() => void handleSaveNote()}
+              >
+                Save Note
+              </button>
+            )}
           </div>
         </div>
       </div>

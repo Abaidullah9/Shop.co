@@ -1,206 +1,270 @@
-import { StatusCode } from "../utils/helper/constants/enum";
+import Stripe from "stripe";
+import { StatusCode, PaymentStatus, OrderStatus, OrderPaymentStatus } from "../utils/helper/constants/enum";
 import { AppError } from "../utils/helper/AppError";
 import paymentModel from "../models/payment.model";
 import orderModel from "../models/order.model";
 import cartModel from "../models/cart.model";
-import { CreatePaymentDto } from "../utils/dtos/dtos/payment.dto";
-import { PaymentStatus, OrderStatus, OrderPaymentStatus } from "../utils/helper/constants/enum";
+import { CreatePaymentDto } from "../utils/dtos/payment.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
-import Stripe from "stripe";
-import mongoose from "mongoose";
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "");
+import { getStripeClient } from "../utils/helper/service.helpers";
+import { extractIdString, parsePagination, validateObjectId } from "../utils/helper/helper.functions";
+import { env } from "../config/env.config";
+import logger from "../utils/helper/logger";
 
 const addPayment = async (paymentData: CreatePaymentDto) => {
-    const newPayment = await paymentModel.create(paymentData);
-    return newPayment;
-}
+    return paymentModel.create(paymentData);
+};
 
-const getAllPayment = async () => {
-    const allPayments = await paymentModel.find();
-    return allPayments;
-}
+const getAllPayment = async (query: { page?: string; limit?: string } = {}) => {
+    if (query.page || query.limit) {
+        const { page, limit, skip } = parsePagination(query.page, query.limit, 20, 100);
+        const [totalItems, payments] = await Promise.all([
+            paymentModel.countDocuments(),
+            paymentModel.find().sort({ createdAt: -1 }).skip(skip).limit(limit),
+        ]);
+        return {
+            totalItems,
+            totalPages: Math.ceil(totalItems / limit),
+            currentPage: page,
+            limit,
+            payments,
+        };
+    }
+    return paymentModel.find().sort({ createdAt: -1 });
+};
 
 const getPaymentById = async (_id: string, userId: string, isAdminUser: boolean, uuid?: string) => {
-    const paymentById = await paymentModel.findById(_id).populate('orderId');
+    validateObjectId(_id, "payment ID");
+    const paymentById = await paymentModel.findById(_id).populate("orderId");
     if (!paymentById) throw new AppError(MESSAGES.PAYMENT_NOT_FOUND, StatusCode.NOT_FOUND);
+
     if (!isAdminUser) {
         const order = paymentById.orderId as unknown as Record<string, unknown>;
-        const orderUserId = order?.userId?.toString();
-        const orderUuid = order?.guestUuid?.toString();
-        
-        const isOwner = (userId && orderUserId === userId) || (uuid && orderUuid === uuid);
+        const orderUserId = extractIdString(order?.userId);
+        const orderUuid = order?.guestUuid ? String(order.guestUuid) : "";
+
+        const isOwner = Boolean((userId && orderUserId === userId) || (uuid && orderUuid === uuid));
         if (!isOwner) {
-            throw new AppError(MESSAGES.UNAUTHORIZED_PAYMENT_RECORD, StatusCode.BAD_REQUEST);
+            throw new AppError(MESSAGES.UNAUTHORIZED_PAYMENT_RECORD, StatusCode.FORBIDDEN);
         }
     }
     return paymentById;
-}
+};
 
 const updatePayment = async (_id: string, updateData: Partial<CreatePaymentDto>) => {
-    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    
-    const updatedPayment = await paymentModel.findByIdAndUpdate(_id, updateData, { returnDocument: 'after' });
+    validateObjectId(_id, "payment ID");
+    const updatedPayment = await paymentModel.findByIdAndUpdate(_id, updateData, {
+        returnDocument: "after",
+        runValidators: true,
+    });
     if (!updatedPayment) throw new AppError(MESSAGES.PAYMENT_NOT_FOUND, StatusCode.NOT_FOUND);
-    
     return updatedPayment;
-}
+};
 
 const deletePayment = async (_id: string) => {
-    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    
+    validateObjectId(_id, "payment ID");
     const deletedPayment = await paymentModel.findByIdAndDelete(_id);
     if (!deletedPayment) throw new AppError(MESSAGES.PAYMENT_NOT_FOUND, StatusCode.NOT_FOUND);
-    
     return deletedPayment;
-}
+};
 
 const updateStatus = async (_id: string, paymentStatus: PaymentStatus) => {
-    if (!_id) throw new AppError(MESSAGES.MISSING_REQUIRED_FIELDS, StatusCode.BAD_REQUEST);
-    
-    const updatedPayment = await paymentModel.findByIdAndUpdate(_id, { paymentStatus }, { returnDocument: 'after' });
+    validateObjectId(_id, "payment ID");
+    const updatedPayment = await paymentModel.findByIdAndUpdate(
+        _id,
+        { paymentStatus },
+        { returnDocument: "after", runValidators: true }
+    );
     if (!updatedPayment) throw new AppError(MESSAGES.PAYMENT_NOT_FOUND, StatusCode.NOT_FOUND);
-    
     return updatedPayment;
-}
+};
 
 const createCheckoutSession = async (orderId: string, userId?: string, uuid?: string) => {
+    validateObjectId(orderId, "order ID");
+
     const query: Record<string, unknown> = { _id: orderId, isDeleted: false };
     if (userId) query.userId = userId;
     else if (uuid) query.guestUuid = uuid;
-    else throw new AppError(MESSAGES.UNAUTHORIZED, StatusCode.BAD_REQUEST);
+    else throw new AppError(MESSAGES.UNAUTHORIZED, StatusCode.UNAUTHORIZED);
 
     const order = await orderModel.findOne(query).populate("products.productId");
     if (!order) throw new AppError(MESSAGES.ORDER_NOT_FOUND_OR_UNAUTHORIZED, StatusCode.NOT_FOUND);
 
-    if (order.orderStatus === OrderStatus.CANCELLED) throw new AppError(MESSAGES.CANNOT_PAY_CANCELLED_ORDER, StatusCode.BAD_REQUEST);
-    if (order.orderStatus !== OrderStatus.PENDING) throw new AppError(MESSAGES.ORDER_ALREADY_PROCESSING_PAID, StatusCode.BAD_REQUEST);
-    if (order.paymentMethod !== "Stripe") throw new AppError(MESSAGES.ORDER_NOT_STRIPE, StatusCode.BAD_REQUEST);
+    if (order.orderStatus === OrderStatus.CANCELLED) {
+        throw new AppError(MESSAGES.CANNOT_PAY_CANCELLED_ORDER, StatusCode.BAD_REQUEST);
+    }
+    if (order.orderStatus !== OrderStatus.PENDING) {
+        throw new AppError(MESSAGES.ORDER_ALREADY_PROCESSING_PAID, StatusCode.BAD_REQUEST);
+    }
+    if (order.paymentMethod !== "Stripe") {
+        throw new AppError(MESSAGES.ORDER_NOT_STRIPE, StatusCode.BAD_REQUEST);
+    }
+    if (order.total <= 0) {
+        throw new AppError("Order total must be greater than zero for Stripe checkout.", StatusCode.BAD_REQUEST);
+    }
 
-    const discountFactor = order.subtotal > 0 ? 1 - (order.totalDiscount / order.subtotal) : 1;
+    const discountFactor = order.subtotal > 0 ? Math.max(0, 1 - order.totalDiscount / order.subtotal) : 1;
 
-    const lineItems = order.products.map((item: Record<string, unknown>) => {
-        const product = item.productId as Record<string, unknown>;
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = order.products.map((item) => {
+        const product = item.productId as unknown as Record<string, unknown>;
+        const unitAmount = Math.max(1, Math.round(item.variantPrice * discountFactor * 100));
         return {
             price_data: {
                 currency: "usd",
                 product_data: {
-                    name: (product?.productName as string) || "Product",
+                    name: (product?.productName as string) || item.productName || "Product",
                 },
-                unit_amount: Math.round(((item.variantPrice as number) * discountFactor) * 100), // Stripe expects cents, discounted by coupon
+                unit_amount: unitAmount,
             },
-            quantity: item.quantityOrderedByUser as number,
+            quantity: item.quantityOrderedByUser,
         };
     });
 
+    const stripe = getStripeClient();
     const session = await stripe.checkout.sessions.create({
         payment_method_types: ["card"],
         mode: "payment",
         line_items: lineItems,
-        success_url: `${process.env.FRONTEND_URL || "http://localhost:5173"}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${process.env.FRONTEND_URL || "http://localhost:5173"}/checkout/cancel?order_id=${order._id}`,
+        success_url: `${env.FRONTEND_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${env.FRONTEND_URL}/checkout/cancel?order_id=${String(order._id)}`,
         metadata: {
-            orderId: order._id.toString(),
-            userId: userId ? userId.toString() : uuid ? uuid.toString() : "guest"
-        }
+            orderId: String(order._id),
+            userId: userId ? String(userId) : uuid ? String(uuid) : "guest",
+        },
     });
 
-    // Prevent duplicate pending payment records
     await paymentModel.deleteMany({ orderId: order._id, paymentStatus: PaymentStatus.PENDING });
 
-    // Create a pending payment record
     await paymentModel.create({
         orderId: order._id,
-        transactionId: session.id, // We'll store the session ID here initially
+        transactionId: session.id,
         paymentGateway: "Stripe",
         paymentMethod: "Card",
         paymentStatus: PaymentStatus.PENDING,
         currency: "USD",
-        paidAmount: order.total
+        paidAmount: order.total,
     });
 
     return { url: session.url };
-}
+};
 
 const verifyCheckoutSession = async (transactionId: string, userId?: string, uuid?: string) => {
-    // Intercept COD dummy session IDs generated by frontend
-    if (transactionId.startsWith('cod_')) {
-        const orderId = transactionId.replace('cod_', '');
+    // Handle COD order confirmation with actual DB + ownership verification
+    if (transactionId.startsWith("cod_")) {
+        const orderId = transactionId.slice(4);
+        validateObjectId(orderId, "order ID");
+
+        const order = await orderModel.findOne({ _id: orderId, isDeleted: false });
+        if (!order) {
+            throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
+        }
+
+        const isOwner = Boolean(
+            (userId && order.userId?.toString() === userId) || (uuid && order.guestUuid === uuid)
+        );
+        if (!isOwner) {
+            throw new AppError(MESSAGES.UNAUTHORIZED_PAYMENT_RECORD, StatusCode.FORBIDDEN);
+        }
+
         return {
-            paymentStatus: PaymentStatus.SUCCESS, // Bypass Stripe check
-            orderId: orderId,
-            paidAmount: 0 
+            paymentStatus: PaymentStatus.SUCCESS,
+            paymentMethod: order.paymentMethod,
+            orderId: String(order._id),
+            paidAmount: order.total,
         };
     }
 
-    const payment = await paymentModel.findOne({ transactionId }).populate('orderId');
+    const payment = await paymentModel.findOne({ transactionId }).populate("orderId");
     if (!payment) {
         throw new AppError(MESSAGES.PAYMENT_NOT_FOUND, StatusCode.NOT_FOUND);
     }
 
-    // Verify ownership
     const order = payment.orderId as unknown as Record<string, unknown>;
-    const orderUserId = order?.userId?.toString();
-    const orderUuid = order?.guestUuid?.toString();
-    const isOwner = (userId && orderUserId === userId) || (uuid && orderUuid === uuid);
+    const orderUserId = extractIdString(order?.userId);
+    const orderUuid = order?.guestUuid ? String(order.guestUuid) : "";
+    const isOwner = Boolean((userId && orderUserId === userId) || (uuid && orderUuid === uuid));
     if (!isOwner) {
-        throw new AppError(MESSAGES.UNAUTHORIZED_PAYMENT_RECORD, StatusCode.BAD_REQUEST);
+        throw new AppError(MESSAGES.UNAUTHORIZED_PAYMENT_RECORD, StatusCode.FORBIDDEN);
     }
 
     return {
         paymentStatus: payment.paymentStatus,
-        orderId: order?._id?.toString(),
-        paidAmount: payment.paidAmount
+        paymentMethod: "Stripe",
+        orderId: extractIdString(order?._id),
+        paidAmount: payment.paidAmount,
     };
-}
+};
 
 const handleWebhook = async (rawBody: Buffer, signature: string) => {
-    const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET || "";
-    let event;
+    const stripe = getStripeClient();
+    let event: Stripe.Event;
 
     try {
-        event = stripe.webhooks.constructEvent(rawBody, signature, endpointSecret);
+        event = stripe.webhooks.constructEvent(rawBody, signature, env.STRIPE_WEBHOOK_SECRET);
     } catch (err: unknown) {
-        throw new AppError(`Webhook Error: ${err instanceof Error ? err.message : String(err)}`, StatusCode.BAD_REQUEST);
+        throw new AppError(
+            `Webhook Error: ${err instanceof Error ? err.message : String(err)}`,
+            StatusCode.BAD_REQUEST
+        );
     }
 
     if (event.type === "checkout.session.completed") {
         const session = event.data.object as Stripe.Checkout.Session;
         const orderId = session.metadata?.orderId;
-        const paymentIntentId = session.payment_intent as string;
+        const paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : undefined;
+
+        if (session.payment_status !== "paid") {
+            logger.warn(`Webhook checkout.session.completed received with status=${session.payment_status} for order ${orderId}`);
+            return { received: true };
+        }
 
         if (orderId) {
-            // Atomic check and update to ensure idempotency
             const updatedOrder = await orderModel.findOneAndUpdate(
                 { _id: orderId, orderStatus: OrderStatus.PENDING },
-                { orderStatus: OrderStatus.PROCESSING, paymentIntentId: paymentIntentId, paymentStatus: OrderPaymentStatus.PAID }
+                {
+                    orderStatus: OrderStatus.PROCESSING,
+                    paymentIntentId,
+                    paymentStatus: OrderPaymentStatus.PAID,
+                },
+                { returnDocument: "after" }
             );
 
             if (updatedOrder) {
-                // Wipe cart on successful payment
+                // Wipe user or guest cart (note: cartSchema uses `uuid`, NOT `guestUuid`)
                 if (updatedOrder.userId) {
                     await cartModel.findOneAndDelete({ userId: updatedOrder.userId });
                 } else if (updatedOrder.guestUuid) {
-                    await cartModel.findOneAndDelete({ guestUuid: updatedOrder.guestUuid });
+                    await cartModel.findOneAndDelete({ uuid: updatedOrder.guestUuid });
                 }
 
-                // Update payment record unconditionally so it accurately reflects Stripe's state
                 await paymentModel.findOneAndUpdate(
                     { transactionId: session.id },
-                    { 
+                    {
                         paymentStatus: PaymentStatus.SUCCESS,
-                        gatewayResponse: session
+                        paymentIntentId,
+                        gatewayResponse: session as unknown as Record<string, unknown>,
                     }
                 );
             } else {
-                console.log(`Webhook idempotency: Order ${orderId} already processed or not pending.`);
-                // Could queue for manual review/refund here
+                logger.warn(`Webhook idempotency: Order ${orderId} already processed or not pending.`);
             }
         }
+    } else if (event.type === "checkout.session.expired") {
+        const session = event.data.object as Stripe.Checkout.Session;
+        await paymentModel.findOneAndUpdate(
+            { transactionId: session.id, paymentStatus: PaymentStatus.PENDING },
+            { paymentStatus: PaymentStatus.FAILED }
+        );
+    } else if (event.type === "payment_intent.payment_failed") {
+        const intent = event.data.object as Stripe.PaymentIntent;
+        await paymentModel.findOneAndUpdate(
+            { paymentIntentId: intent.id, paymentStatus: PaymentStatus.PENDING },
+            { paymentStatus: PaymentStatus.FAILED }
+        );
     }
 
     return { received: true };
-}
+};
 
 export default {
     addPayment,
@@ -211,6 +275,5 @@ export default {
     updateStatus,
     createCheckoutSession,
     verifyCheckoutSession,
-    handleWebhook
-}
-
+    handleWebhook,
+};

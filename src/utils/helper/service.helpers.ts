@@ -1,78 +1,95 @@
 import { ClientSession } from "mongoose";
-import productVariantModel from "../../models/productVariant.model";
+import Stripe from "stripe";
+import productVariantModel, { IProductVariant } from "../../models/productVariant.model";
 import productModel from "../../models/product.model";
 import couponModel from "../../models/coupon.model";
 import paymentModel from "../../models/payment.model";
-import orderModel from "../../models/order.model";
-import { OrderStatus, PaymentStatus, OrderPaymentStatus } from "./constants/enum";
+import orderModel, { IOrder } from "../../models/order.model";
+import { OrderStatus, PaymentStatus, OrderPaymentStatus, StatusCode } from "./constants/enum";
 import { MESSAGES } from "./constants/messages";
-import Stripe from "stripe";
+import { AppError } from "./AppError";
+import { env } from "../../config/env.config";
+import logger from "./logger";
 
-// Assuming IOrder and IProductVariant are available via models, or typed roughly:
-import { IOrder } from "../../models/order.model";
-import { IProductVariant } from "../../models/productVariant.model";
+let stripeClient: Stripe | null = null;
+
+export const getStripeClient = (): Stripe => {
+    if (!stripeClient) {
+        stripeClient = new Stripe(env.STRIPE_SECRET_KEY);
+    }
+    return stripeClient;
+};
 
 export const executeTransaction = async <T>(session: ClientSession, callback: () => Promise<T>): Promise<T> => {
     try {
         return await session.withTransaction(callback);
     } catch (error: unknown) {
         const errMsg = error instanceof Error ? error.message : String(error);
-        if (errMsg.includes('Transaction numbers are only allowed on a replica set member or mongos') ||
-            errMsg.includes('retryable writes')) {
-            console.error("[executeTransaction] Standalone MongoDB detected — executing without transaction.");
+        if (
+            errMsg.includes("Transaction numbers are only allowed on a replica set member or mongos") ||
+            errMsg.includes("retryable writes")
+        ) {
+            logger.warn("[executeTransaction] Standalone MongoDB detected — executing without transaction.");
             return await callback();
         }
         throw error;
     }
 };
-export const STRIPE_REFUND_FEE_RATE = 0; // Removed arbitrary 3% refund fee
 
-export const processRefund = async (paymentIntentId: string, amount?: number): Promise<Stripe.Response<Stripe.Refund> | null> => {
+export const STRIPE_REFUND_FEE_RATE = 0;
+
+export const processRefund = async (
+    paymentIntentId: string,
+    amount?: number
+): Promise<Stripe.Response<Stripe.Refund> | null> => {
     try {
-        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
+        const stripe = getStripeClient();
         const params: Stripe.RefundCreateParams = {
             payment_intent: paymentIntentId,
         };
         if (amount !== undefined) {
             params.amount = amount;
         }
-        const refund = await stripe.refunds.create(params);
-        return refund;
+        return await stripe.refunds.create(params);
     } catch (error: unknown) {
-        if (error instanceof Error) {
-            console.error("Stripe refund failed:", error.message);
-        }
+        logger.error("Stripe refund failed:", error);
         return null;
     }
-}
+};
 
-export const processOrderRefund = async (order: IOrder) => {
-    if (order.paymentIntentId && order.paymentStatus === OrderPaymentStatus.PAID) {
-        try {
-            // Refund full amount
-            const refundAmount = Math.floor(order.total * 100 * (1 - STRIPE_REFUND_FEE_RATE));
-            const refund = await processRefund(order.paymentIntentId, refundAmount);
-            
-            if (refund) {
-                console.log(`Refunded ${refundAmount} cents for order ${String((order as unknown as Record<string, unknown>)._id)}`);
-                
-                // Update payment record to REFUNDED using correct enum
-                await paymentModel.findOneAndUpdate(
-                    { transactionId: order.paymentIntentId },
-                    { paymentStatus: PaymentStatus.REFUNDED }
-                );
-                
-                await orderModel.findByIdAndUpdate(
-                    order._id,
-                    { paymentStatus: OrderPaymentStatus.REFUNDED }
-                );
-            }
-        } catch (err: unknown) {
-            if (err instanceof Error) {
-                console.error("Failed to process refund for cancelled order:", err.message);
-            }
-        }
+export const processOrderRefund = async (order: IOrder): Promise<boolean> => {
+    if (!order.paymentIntentId || order.paymentStatus !== OrderPaymentStatus.PAID) {
+        return false;
     }
+
+    try {
+        // Use Math.round to prevent IEEE-754 cent truncation (e.g., 19.99 * 100 = 1998.9999999999998)
+        const refundAmount = Math.round(order.total * 100 * (1 - STRIPE_REFUND_FEE_RATE));
+        const refund = await processRefund(order.paymentIntentId, refundAmount);
+
+        if (refund) {
+            logger.info(`Refunded ${refundAmount} cents for order ${String(order._id)}`);
+
+            await paymentModel.findOneAndUpdate(
+                {
+                    $or: [
+                        { paymentIntentId: order.paymentIntentId },
+                        { transactionId: order.paymentIntentId },
+                        { orderId: order._id },
+                    ],
+                },
+                { paymentStatus: PaymentStatus.REFUNDED }
+            );
+
+            await orderModel.findByIdAndUpdate(order._id, {
+                paymentStatus: OrderPaymentStatus.REFUNDED,
+            });
+            return true;
+        }
+    } catch (err: unknown) {
+        logger.error("Failed to process refund for cancelled/returned order:", err);
+    }
+    return false;
 };
 
 /**
@@ -80,16 +97,22 @@ export const processOrderRefund = async (order: IOrder) => {
  * when stock drops to 0. Sets deactivatedDueToStock so manual deactivations
  * are never overridden by the reactivation path.
  */
-export const deactivateIfOutOfStock = async (variant: IProductVariant, session: ClientSession | null) => {
+export const deactivateIfOutOfStock = async (
+    variant: IProductVariant,
+    session: ClientSession | null
+): Promise<void> => {
     if (variant.stockQuantity <= 0) {
         variant.isActive = false;
         variant.deactivatedDueToStock = true;
         await variant.save({ session });
 
-        const activeVariantsCount = await productVariantModel.countDocuments({
-            productId: variant.productId,
-            isActive: true
-        }).session(session);
+        const activeVariantsCount = await productVariantModel
+            .countDocuments({
+                productId: variant.productId,
+                isActive: true,
+                isDeleted: { $ne: true },
+            })
+            .session(session);
 
         if (activeVariantsCount === 0) {
             await productModel.findByIdAndUpdate(
@@ -106,7 +129,10 @@ export const deactivateIfOutOfStock = async (variant: IProductVariant, session: 
  * deactivated due to stock depletion. Manually deactivated items are
  * left untouched because their deactivatedDueToStock flag is false.
  */
-export const reactivateIfRestocked = async (variant: IProductVariant | null, session: ClientSession | null) => {
+export const reactivateIfRestocked = async (
+    variant: IProductVariant | null,
+    session: ClientSession | null
+): Promise<void> => {
     if (variant && variant.deactivatedDueToStock) {
         variant.isActive = true;
         variant.deactivatedDueToStock = false;
@@ -121,24 +147,34 @@ export const reactivateIfRestocked = async (variant: IProductVariant | null, ses
     }
 };
 
+export const isInactiveOrderStatus = (status: OrderStatus): boolean => {
+    return status === OrderStatus.CANCELLED || status === OrderStatus.RETURNED;
+};
+
 export const handleStockTransition = async (
     order: IOrder,
     oldStatus: OrderStatus,
     newStatus: OrderStatus,
     session: ClientSession | null
-) => {
+): Promise<void> => {
     if (oldStatus === newStatus) return;
 
-    if (newStatus === OrderStatus.CANCELLED || newStatus === OrderStatus.RETURNED) {
-        // Restock + reactivate
+    const wasInactive = isInactiveOrderStatus(oldStatus);
+    const isInactive = isInactiveOrderStatus(newStatus);
+
+    // Guard against double-restock / double-rollback on CANCELLED <-> RETURNED
+    if (wasInactive === isInactive) return;
+
+    if (isInactive) {
+        // Active -> CANCELLED/RETURNED: Restock + reactivate
         for (const item of order.products) {
             const updatedVariant = await productVariantModel.findByIdAndUpdate(
                 item.productVariantStockId,
                 { $inc: { stockQuantity: item.quantityOrderedByUser } },
-                { session, returnDocument: 'after' }
+                { session, returnDocument: "after" }
             );
             await reactivateIfRestocked(updatedVariant, session);
-            
+
             await productModel.findByIdAndUpdate(
                 item.productId,
                 { $inc: { totalSold: -item.quantityOrderedByUser } },
@@ -150,30 +186,24 @@ export const handleStockTransition = async (
         if (order.coupon?.couponId) {
             const userIdOrUuid = order.userId?.toString() || order.guestUuid;
             const updateDoc: Record<string, unknown> = { $inc: { usedCount: -1 } };
-            
             if (userIdOrUuid) {
                 updateDoc.$pull = { usedBy: userIdOrUuid };
             }
-            
-            await couponModel.findByIdAndUpdate(
-                order.coupon.couponId,
-                updateDoc,
-                { session }
-            );
+            await couponModel.findByIdAndUpdate(order.coupon.couponId, updateDoc, { session });
         }
-    } else if (oldStatus === OrderStatus.CANCELLED || oldStatus === OrderStatus.RETURNED) {
-        // Re-reserve stock, ensure we don't go negative
+    } else if (wasInactive) {
+        // CANCELLED/RETURNED -> Active: Re-reserve stock, ensure we don't go negative
         for (const item of order.products) {
             const updatedVariant = await productVariantModel.findOneAndUpdate(
                 {
                     _id: item.productVariantStockId,
-                    stockQuantity: { $gte: item.quantityOrderedByUser }
+                    stockQuantity: { $gte: item.quantityOrderedByUser },
                 },
                 { $inc: { stockQuantity: -item.quantityOrderedByUser } },
-                { session, returnDocument: 'after' }
+                { session, returnDocument: "after" }
             );
             if (!updatedVariant) {
-                throw new Error(MESSAGES.INSUFFICIENT_STOCK);
+                throw new AppError(MESSAGES.INSUFFICIENT_STOCK, StatusCode.BAD_REQUEST);
             }
             await deactivateIfOutOfStock(updatedVariant, session);
 
@@ -188,16 +218,10 @@ export const handleStockTransition = async (
         if (order.coupon?.couponId) {
             const userIdOrUuid = order.userId?.toString() || order.guestUuid;
             const updateDoc: Record<string, unknown> = { $inc: { usedCount: 1 } };
-            
             if (userIdOrUuid) {
                 updateDoc.$push = { usedBy: userIdOrUuid };
             }
-            
-            await couponModel.findByIdAndUpdate(
-                order.coupon.couponId,
-                updateDoc,
-                { session }
-            );
+            await couponModel.findByIdAndUpdate(order.coupon.couponId, updateDoc, { session });
         }
     }
 };
