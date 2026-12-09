@@ -58,10 +58,16 @@ const buildAllowedOrigins = (): Set<string> => {
 
 const allowedOrigins = buildAllowedOrigins();
 
+const VERCEL_PROJECT_PREVIEW_ORIGIN =
+    /^https:\/\/shop(?:-[a-z0-9]+)*-abaidullah9s-projects\.vercel\.app$/;
+
+const isAllowedOrigin = (origin: string): boolean =>
+    allowedOrigins.has(origin) || VERCEL_PROJECT_PREVIEW_ORIGIN.test(origin);
+
 app.use(
     cors({
         origin: (origin, callback) => {
-            if (!origin || allowedOrigins.has(origin)) {
+            if (!origin || isAllowedOrigin(origin)) {
                 callback(null, true);
             } else {
                 logger.warn(`Blocked CORS request from origin: ${origin}`);
@@ -108,6 +114,15 @@ app.use(
 );
 
 app.use(express.static("public"));
+
+// Root probe endpoint (handles Render GET/HEAD / health probes)
+app.get("/", (_req: Request, res: Response) => {
+    res.status(StatusCode.OK).json({
+        status: "ok",
+        service: "Shop.co API",
+        health: "/health",
+    });
+});
 
 // Health check endpoint (includes DB readiness)
 app.get("/health", (_req: Request, res: Response) => {
@@ -262,4 +277,4 @@ if (env.NODE_ENV !== "test") {
     });
 }
 
-export { app, allowedOrigins };
+export { app, allowedOrigins, isAllowedOrigin };

@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import request from "supertest";
-import { app, allowedOrigins } from "../src/server";
+import { app, allowedOrigins, isAllowedOrigin } from "../src/server";
 import {
     escapeRegex,
     parsePagination,
@@ -27,6 +27,12 @@ import {
 } from "../shared/src/schemas";
 
 describe("Security & Server Hardening", () => {
+    it("GET / returns 200 OK for startup probes", async () => {
+        const res = await request(app).get("/");
+        assert.equal(res.status, 200);
+        assert.equal(res.body.status, "ok");
+    });
+
     it("GET /health returns 200 OK with database status", async () => {
         const res = await request(app).get("/health");
         assert.equal(res.status, 200);
@@ -40,10 +46,24 @@ describe("Security & Server Hardening", () => {
         assert.equal(res.body.success, false);
     });
 
-    it("CORS blocks untrusted *.vercel.app origins", async () => {
+    it("CORS blocks untrusted *.vercel.app origins and unrelated team previews", async () => {
         const res = await request(app).get("/health").set("Origin", "https://attacker-evil.vercel.app");
         assert.equal(res.status, 403);
         assert.equal(res.body.success, false);
+
+        assert.equal(isAllowedOrigin("https://other-app-abaidullah9s-projects.vercel.app"), false);
+        const unrelated = await request(app)
+            .get("/health")
+            .set("Origin", "https://other-app-abaidullah9s-projects.vercel.app");
+        assert.equal(unrelated.status, 403);
+    });
+
+    it("CORS allows scoped Shop.co Vercel preview origins", async () => {
+        const previewOrigin = "https://shop-6n6arb8jk-abaidullah9s-projects.vercel.app";
+        assert.equal(isAllowedOrigin(previewOrigin), true);
+        const res = await request(app).get("/health").set("Origin", previewOrigin);
+        assert.equal(res.status, 200);
+        assert.equal(res.headers["access-control-allow-origin"], previewOrigin);
     });
 
     it("CORS allows configured production frontend origin", async () => {
