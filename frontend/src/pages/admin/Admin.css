@@ -444,13 +444,18 @@
   letter-spacing: 0.01em;
 }
 .admin-pill.admin-role {
-  background: #f4f4f5;
-  color: #18181b;
-  border: 1px solid #d4d4d8;
+  background: #0b0b0c;
+  color: #ffffff;
+  border: 1px solid #0b0b0c;
 }
 .admin-pill.customer-role {
   background: #eff6ff;
   color: #1d4ed8;
+}
+.admin-pill.custom-role {
+  background: #f5f3ff;
+  color: #5b21b6;
+  border: 1px solid #ddd6fe;
 }
 .admin-pill.active {
   background: #dcfce7;

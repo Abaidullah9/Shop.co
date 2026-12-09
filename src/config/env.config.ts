@@ -9,6 +9,9 @@ if (isTest && !process.env.NODE_ENV) {
     process.env.NODE_ENV = "test";
 }
 
+const emptyToUndefined = (val: unknown) =>
+    typeof val === "string" && val.trim() === "" ? undefined : val;
+
 const envSchema = z.object({
     PORT: z.coerce.number().int().positive().default(5000),
     MONGO_URI: z
@@ -44,16 +47,16 @@ const envSchema = z.object({
         .min(1, "CLOUDINARY_API_SECRET is required")
         .default(isTest ? "test_secret" : (undefined as unknown as string)),
     FRONTEND_URL: z.string().url().default("http://localhost:5173"),
-    ALLOWED_ORIGINS: z.string().optional(),
-    APP_URL: z.string().url().optional(),
-    RENDER_EXTERNAL_URL: z.string().url().optional(),
-    KEEP_ALIVE_URL: z.string().url().optional(),
+    ALLOWED_ORIGINS: z.preprocess(emptyToUndefined, z.string().optional()),
+    APP_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
+    RENDER_EXTERNAL_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
+    KEEP_ALIVE_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
     KEEP_ALIVE_CRON: z.string().default("*/14 * * * *"),
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-    SMTP_HOST: z.string().optional(),
-    SMTP_PORT: z.coerce.number().int().positive().optional(),
-    SMTP_USER: z.string().optional(),
-    SMTP_PASS: z.string().optional(),
+    SMTP_HOST: z.preprocess(emptyToUndefined, z.string().optional()),
+    SMTP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
+    SMTP_USER: z.preprocess(emptyToUndefined, z.string().optional()),
+    SMTP_PASS: z.preprocess(emptyToUndefined, z.string().optional()),
     SMTP_FROM: z.string().default('"Shop.co" <no-reply@shop.co>'),
 });
 

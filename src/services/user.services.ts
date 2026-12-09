@@ -223,7 +223,8 @@ const updateRole = async (_id: string, userRole: string) => {
 
     const result = await userModel
         .findByIdAndUpdate(_id, { userRole }, { returnDocument: "after", runValidators: true })
-        .select(SAFE_USER_PROJECTION);
+        .select(SAFE_USER_PROJECTION)
+        .populate("userRole", "roleName");
     if (!result) throw new AppError(MESSAGES.USER_NOT_FOUND, StatusCode.NOT_FOUND);
     return result;
 };

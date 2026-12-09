@@ -23,6 +23,7 @@ import {
     objectIdParamSchema,
     updateOrderStatusSchema,
     updateOrderPaymentStatusSchema,
+    updateUserRoleSchema,
 } from "../shared/src/schemas";
 
 describe("Security & Server Hardening", () => {
@@ -203,6 +204,26 @@ describe("Core Helper Utilities & Business Logic", () => {
             body: { paymentStatus: "completed" },
         });
         assert.equal(invalid.success, false);
+    });
+
+    it("updateUserRoleSchema validates MongoDB ObjectIds for user and role", () => {
+        const valid = updateUserRoleSchema.safeParse({
+            params: { _id: "6a65dd400c0d9ef74ce7cf4d" },
+            body: { userRole: "6a65dd3f0c0d9ef74ce7cf4b" },
+        });
+        assert.equal(valid.success, true);
+
+        const invalidId = updateUserRoleSchema.safeParse({
+            params: { _id: "not-valid" },
+            body: { userRole: "6a65dd3f0c0d9ef74ce7cf4b" },
+        });
+        assert.equal(invalidId.success, false);
+
+        const missingRole = updateUserRoleSchema.safeParse({
+            params: { _id: "6a65dd400c0d9ef74ce7cf4d" },
+            body: {},
+        });
+        assert.equal(missingRole.success, false);
     });
 
     it("resolveKeepAliveHealthUrl normalizes valid URLs and rejects invalid ones", () => {

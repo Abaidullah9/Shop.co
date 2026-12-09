@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { toast } from 'react-hot-toast';
 import { Trash2, Edit, Save, ShoppingBag, Copy, Shield, User as UserIcon, RefreshCw } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
@@ -9,7 +9,7 @@ import Modal from '../../components/Modal';
 import { copyToClipboard } from '../../utils/clipboard';
 
 const AdminCustomers = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, checkAuth } = useAuth();
   const navigate = useNavigate();
   const [customers, setCustomers] = useState<User[]>([]);
   const [error, setError] = useState('');
@@ -24,6 +24,7 @@ const AdminCustomers = () => {
   const [roles, setRoles] = useState<Role[]>([]);
   const [roleChangeId, setRoleChangeId] = useState<string | null>(null);
   const [selectedRole, setSelectedRole] = useState('');
+  const [savingRole, setSavingRole] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [selfDeactivateTarget, setSelfDeactivateTarget] = useState<User | null>(null);
   const limit = 10;
@@ -40,10 +41,49 @@ const AdminCustomers = () => {
     const controller = new AbortController();
     api
       .get('/roles', { signal: controller.signal })
-      .then((res) => setRoles(res.data.data || []))
+      .then((res) => {
+        const fetchedRoles = Array.isArray(res.data?.data)
+          ? res.data.data
+          : Array.isArray(res.data?.data?.roles)
+            ? res.data.data.roles
+            : [];
+        setRoles(fetchedRoles);
+      })
       .catch(() => {});
     return () => controller.abort();
   }, []);
+
+  const roleNameById = useMemo(
+    () => new Map(roles.map((r) => [r._id, r.roleName])),
+    [roles]
+  );
+
+  const resolveCustomerRole = useCallback(
+    (customer: User) => {
+      const roleObj =
+        typeof customer.userRole === 'object' && customer.userRole !== null
+          ? customer.userRole
+          : null;
+      const roleId =
+        roleObj?._id ||
+        (typeof customer.userRole === 'string' ? customer.userRole : '');
+      const roleName =
+        roleObj?.roleName ||
+        (roleId ? roleNameById.get(roleId) : undefined) ||
+        'Customer';
+      const normalizedRole = roleName.trim().toLowerCase();
+      const isAdminRole = normalizedRole === 'admin';
+      const isCustomerRole = normalizedRole === 'customer';
+      const rolePillClass = isAdminRole
+        ? 'admin-role'
+        : isCustomerRole
+          ? 'customer-role'
+          : 'custom-role';
+
+      return { roleId, roleName, isAdminRole, rolePillClass };
+    },
+    [roleNameById]
+  );
 
   const fetchCustomers = useCallback(async () => {
     try {
@@ -177,10 +217,8 @@ const AdminCustomers = () => {
             </thead>
             <tbody>
               {customers.map((c) => {
-                const roleObj = typeof c.userRole === 'object' && c.userRole !== null ? c.userRole : null;
-                const roleName = roleObj?.roleName || 'Customer';
-                const isAdminRole = roleName.toLowerCase() === 'admin';
-                const roleId = roleObj?._id || (typeof c.userRole === 'string' ? c.userRole : '');
+                const { roleId, roleName, isAdminRole, rolePillClass } =
+                  resolveCustomerRole(c);
 
                 return (
                   <tr key={c._id}>
@@ -228,7 +266,8 @@ const AdminCustomers = () => {
                     </td>
                     <td>
                       <div className="flex items-center gap-xs">
-                        <span className={`admin-pill ${isAdminRole ? 'admin-role' : 'customer-role'}`}>
+                        <span className={`admin-pill ${rolePillClass}`}>
+                          {isAdminRole && <Shield size={12} aria-hidden="true" />}
                           {roleName}
                         </span>
                         <button
@@ -331,10 +370,10 @@ const AdminCustomers = () => {
         </div>
       )}
 
-      <Modal isOpen={Boolean(roleChangeId)} onClose={() => setRoleChangeId(null)} title="Change User Role" maxWidth="400px">
+      <Modal isOpen={Boolean(roleChangeId)} onClose={() => !savingRole && setRoleChangeId(null)} title="Change User Role" maxWidth="400px">
         <div className="input-group">
           <label htmlFor="select-user-role" className="label">New Role</label>
-          <select id="select-user-role" className="input" value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)}>
+          <select id="select-user-role" className="input" value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)} disabled={savingRole}>
             <option value="">Select Role</option>
             {roles.map((role) => (
               <option key={role._id} value={role._id}>
@@ -347,24 +386,45 @@ const AdminCustomers = () => {
           <button
             type="button"
             className="btn btn-primary flex-1"
+            disabled={savingRole || !selectedRole}
             onClick={async () => {
               if (!selectedRole || !roleChangeId) {
                 toast.error('Select a role');
                 return;
               }
+              const targetUserId = roleChangeId;
+              const matchedRoleName = roleNameById.get(selectedRole) || 'selected role';
+              setSavingRole(true);
               try {
-                await api.put(`/users/${roleChangeId}/role`, { userRole: selectedRole });
-                toast.success('Role updated');
+                const res = await api.put(`/users/${targetUserId}/role`, { userRole: selectedRole });
+                const updatedRoleValue =
+                  res.data?.data?.userRole && typeof res.data.data.userRole === 'object'
+                    ? res.data.data.userRole
+                    : { _id: selectedRole, roleName: matchedRoleName };
+                setCustomers((prev) =>
+                  prev.map((cust) =>
+                    cust._id === targetUserId ? { ...cust, userRole: updatedRoleValue } : cust
+                  )
+                );
+                toast.success(`Role updated to ${matchedRoleName}`);
                 setRoleChangeId(null);
                 await fetchCustomers();
-              } catch {
-                toast.error('Failed to update role');
+                if (targetUserId === user?._id) {
+                  await checkAuth();
+                }
+              } catch (err: unknown) {
+                const msg =
+                  (err as { response?: { data?: { message?: string } } })?.response?.data
+                    ?.message || 'Failed to update role';
+                toast.error(msg);
+              } finally {
+                setSavingRole(false);
               }
             }}
           >
-            <Shield size={15} aria-hidden="true" /> Update Role
+            <Shield size={15} aria-hidden="true" /> {savingRole ? 'Updating...' : 'Update Role'}
           </button>
-          <button type="button" className="btn btn-outline flex-1" onClick={() => setRoleChangeId(null)}>
+          <button type="button" className="btn btn-outline flex-1" disabled={savingRole} onClick={() => setRoleChangeId(null)}>
             Cancel
           </button>
         </div>
