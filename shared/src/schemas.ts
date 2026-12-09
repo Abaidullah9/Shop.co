@@ -223,6 +223,8 @@ const orderStatusValues = [
   "returned",
 ] as const;
 
+const paymentStatusValues = ["pending", "paid", "failed", "refunded"] as const;
+
 export const updateOrderStatusSchema = z.object({
   params: z.object({ _id: objectIdSchema }),
   body: z.object({
@@ -230,11 +232,18 @@ export const updateOrderStatusSchema = z.object({
   }),
 });
 
+export const updateOrderPaymentStatusSchema = z.object({
+  params: z.object({ _id: objectIdSchema }),
+  body: z.object({
+    paymentStatus: z.enum(paymentStatusValues),
+  }),
+});
+
 export const updateOrderSchema = z.object({
   params: z.object({ _id: objectIdSchema }),
   body: z.object({
     orderStatus: z.enum(orderStatusValues).optional(),
-    paymentStatus: z.enum(["pending", "paid", "refunded"]).optional(),
+    paymentStatus: z.enum(paymentStatusValues).optional(),
     adminNote: z.string().max(2000).optional(),
   }),
 });

@@ -32,7 +32,7 @@ export type OrderStatus =
   | "returned";
 export type PaymentStatus = "pending" | "success" | "failed" | "refunded";
 export type PaymentMethod = "Stripe" | "COD" | "Cash on Delivery";
-export type OrderPaymentStatus = "pending" | "paid" | "refunded";
+export type OrderPaymentStatus = "pending" | "paid" | "failed" | "refunded";
 export type DiscountType = "percentage" | "fixed";
 export type SaleApplyOn = "product" | "category" | "brand" | "everything";
 
@@ -44,6 +44,19 @@ export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   delivered: ["returned"],
   cancelled: [],
   returned: [],
+};
+
+/** Allowed manual payment status transitions for Cash on Delivery (COD) orders. */
+export const COD_PAYMENT_TRANSITIONS: Record<OrderPaymentStatus, OrderPaymentStatus[]> = {
+  pending: ["paid", "failed"],
+  failed: ["pending", "paid"],
+  paid: ["refunded"],
+  refunded: [],
+};
+
+export const isCodPaymentMethod = (method?: string): boolean => {
+  const normalized = (method || "").trim().toUpperCase();
+  return normalized === "COD" || normalized === "CASH ON DELIVERY";
 };
 
 // ── Role ──

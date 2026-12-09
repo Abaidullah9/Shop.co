@@ -16,12 +16,13 @@ import { isInactiveOrderStatus } from "../src/utils/helper/service.helpers";
 import { resolveKeepAliveHealthUrl, pingHealthEndpoint } from "../src/utils/cron/keepAliveCron";
 import { validateResource } from "../src/middlewares/validateResource";
 import { ApplyOnType, DiscountType, OrderStatus } from "../src/utils/helper/constants/enum";
-import { ORDER_TRANSITIONS } from "../shared/src/types";
+import { COD_PAYMENT_TRANSITIONS, ORDER_TRANSITIONS, isCodPaymentMethod } from "../shared/src/types";
 import {
     updateShippingAddressSchema,
     validateCouponSchema,
     objectIdParamSchema,
     updateOrderStatusSchema,
+    updateOrderPaymentStatusSchema,
 } from "../shared/src/schemas";
 
 describe("Security & Server Hardening", () => {
@@ -180,6 +181,28 @@ describe("Core Helper Utilities & Business Logic", () => {
         assert.equal(isInactiveOrderStatus(OrderStatus.CANCELLED), true);
         assert.equal(isInactiveOrderStatus(OrderStatus.RETURNED), true);
         assert.equal(isInactiveOrderStatus(OrderStatus.DELIVERED), false);
+    });
+
+    it("COD_PAYMENT_TRANSITIONS, isCodPaymentMethod, and updateOrderPaymentStatusSchema validate COD payment updates", () => {
+        assert.equal(isCodPaymentMethod("COD"), true);
+        assert.equal(isCodPaymentMethod("Cash on Delivery"), true);
+        assert.equal(isCodPaymentMethod("Stripe"), false);
+
+        assert.deepEqual(COD_PAYMENT_TRANSITIONS.pending, ["paid", "failed"]);
+        assert.deepEqual(COD_PAYMENT_TRANSITIONS.paid, ["refunded"]);
+        assert.deepEqual(COD_PAYMENT_TRANSITIONS.refunded, []);
+
+        const valid = updateOrderPaymentStatusSchema.safeParse({
+            params: { _id: "507f1f77bcf86cd799439011" },
+            body: { paymentStatus: "paid" },
+        });
+        assert.equal(valid.success, true);
+
+        const invalid = updateOrderPaymentStatusSchema.safeParse({
+            params: { _id: "507f1f77bcf86cd799439011" },
+            body: { paymentStatus: "completed" },
+        });
+        assert.equal(invalid.success, false);
     });
 
     it("resolveKeepAliveHealthUrl normalizes valid URLs and rejects invalid ones", () => {

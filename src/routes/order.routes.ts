@@ -5,6 +5,7 @@ import { validateResource } from "../middlewares/validateResource";
 import {
     createOrderSchema,
     updateOrderStatusSchema,
+    updateOrderPaymentStatusSchema,
     updateOrderSchema,
     bulkOrderStatusSchema,
     objectIdParamSchema,
@@ -22,5 +23,6 @@ router.delete("/:_id", isAuthenticated, isAdmin, validateResource(objectIdParamS
 router.patch("/:_id/cancel", attachUser, validateResource(objectIdParamSchema), orderController.cancelOrder);
 router.patch("/:_id/soft-delete", isAuthenticated, validateResource(objectIdParamSchema), orderController.softDeleteOrder);
 router.patch("/:_id/status", isAuthenticated, isAdmin, validateResource(updateOrderStatusSchema), orderController.updateStatus);
+router.patch("/:_id/payment-status", isAuthenticated, isAdmin, validateResource(updateOrderPaymentStatusSchema), orderController.updatePaymentStatus);
 
 export default router;

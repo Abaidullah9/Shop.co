@@ -139,6 +139,17 @@ const updateStatus = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
+const updatePaymentStatus = catchAsync(async (req: Request, res: Response) => {
+    const { _id } = req.params;
+    const { paymentStatus } = req.body;
+    const updatedOrder = await orderServices.updatePaymentStatus(_id as string, paymentStatus);
+    res.status(StatusCode.OK).json({
+        success: true,
+        message: "Order payment status updated successfully",
+        data: updatedOrder,
+    });
+});
+
 export default {
     addOrder,
     getAllOrder,
@@ -149,5 +160,6 @@ export default {
     cancelOrder,
     softDeleteOrder,
     updateStatus,
+    updatePaymentStatus,
     bulkUpdateStatus,
 };

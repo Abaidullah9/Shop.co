@@ -1,8 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Package, Copy, AlertTriangle } from 'lucide-react';
+import { Package, Copy, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
-import { ORDER_TRANSITIONS, type Order, type OrderStatus } from '@shared/types';
+import {
+  ORDER_TRANSITIONS,
+  isCodPaymentMethod,
+  type Order,
+  type OrderPaymentStatus,
+  type OrderStatus,
+} from '@shared/types';
 import api from '../../services/api';
 import Modal from '../../components/Modal';
 import { copyToClipboard } from '../../utils/clipboard';
@@ -98,6 +104,17 @@ const AdminOrders = () => {
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       toast.error(axiosErr.response?.data?.message || 'Failed to update order status');
+    }
+  };
+
+  const handleCodPaymentStatusChange = async (orderId: string, paymentStatus: OrderPaymentStatus) => {
+    try {
+      await api.patch(`/orders/${orderId}/payment-status`, { paymentStatus });
+      toast.success(`COD payment marked as ${paymentStatus}`);
+      await fetchOrders();
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { message?: string } } };
+      toast.error(axiosErr.response?.data?.message || 'Failed to update payment status');
     }
   };
 
@@ -232,6 +249,19 @@ const AdminOrders = () => {
                 typeof order.userId === 'object' && order.userId !== null ? order.userId.userName : 'Guest';
               const statusKey = (order.orderStatus?.toLowerCase() || 'pending') as OrderStatus;
               const allowedTransitions = ORDER_TRANSITIONS[statusKey] || [];
+              const paymentStatusKey = (order.paymentStatus?.toLowerCase() || 'pending') as OrderPaymentStatus;
+              const isCod = isCodPaymentMethod(order.paymentMethod);
+              const canMarkCodPaid =
+                isCod &&
+                paymentStatusKey === 'pending' &&
+                statusKey !== 'cancelled' &&
+                statusKey !== 'returned';
+              const paymentPillClass =
+                paymentStatusKey === 'paid'
+                  ? 'active'
+                  : paymentStatusKey === 'pending'
+                    ? 'warning'
+                    : 'inactive';
 
               return (
                 <div
@@ -270,12 +300,17 @@ const AdminOrders = () => {
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#111827', marginBottom: '8px' }}>
+                      <div className="tabular-nums" style={{ fontSize: '1.25rem', fontWeight: 800, color: '#111827', marginBottom: '8px' }}>
                         ${Number(order.total || 0).toFixed(2)}
                       </div>
-                      <span className={`status-badge ${statusKey}`} style={{ display: 'inline-block' }}>
-                        {order.orderStatus}
-                      </span>
+                      <div className="flex gap-xs items-center justify-end flex-wrap">
+                        <span className={`admin-pill ${paymentPillClass}`} style={{ textTransform: 'capitalize' }}>
+                          {order.paymentMethod}: {order.paymentStatus}
+                        </span>
+                        <span className={`status-badge ${statusKey}`}>
+                          {order.orderStatus}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -300,7 +335,16 @@ const AdminOrders = () => {
                         ))}
                       </select>
                     </div>
-                    <div className="flex items-center gap-sm">
+                    <div className="flex items-center gap-sm flex-wrap">
+                      {canMarkCodPaid && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => void handleCodPaymentStatusChange(order._id, 'paid')}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" /> Mark Paid
+                        </button>
+                      )}
                       <button
                         type="button"
                         aria-label="Copy Order ID"

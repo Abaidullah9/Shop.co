@@ -6,9 +6,10 @@ import couponModel from "../models/coupon.model";
 import saleModel from "../models/sale.model";
 import productModel from "../models/product.model";
 import userModel from "../models/user.model";
+import paymentModel from "../models/payment.model";
 import { CreateOrderDto } from "../utils/dtos/order.dto";
 import { MESSAGES } from "../utils/helper/constants/messages";
-import { OrderStatus, OrderPaymentStatus, StatusCode } from "../utils/helper/constants/enum";
+import { OrderStatus, OrderPaymentStatus, PaymentStatus, StatusCode } from "../utils/helper/constants/enum";
 import couponServices from "./coupon.services";
 import { sendOrderConfirmation } from "../utils/helper/email.services";
 import { AppError } from "../utils/helper/AppError";
@@ -26,11 +27,87 @@ import {
     validateObjectId,
 } from "../utils/helper/helper.functions";
 import logger from "../utils/helper/logger";
-import { ORDER_TRANSITIONS, OrderStatus as SharedOrderStatus } from "../../shared/src/types";
+import {
+    COD_PAYMENT_TRANSITIONS,
+    ORDER_TRANSITIONS,
+    isCodPaymentMethod,
+    type OrderPaymentStatus as SharedOrderPaymentStatus,
+    type OrderStatus as SharedOrderStatus,
+} from "../../shared/src/types";
 
-const isCodPaymentMethod = (method?: string): boolean => {
-    const normalized = (method || "").trim().toUpperCase();
-    return normalized === "COD" || normalized === "CASH ON DELIVERY";
+const mapOrderPaymentStatusToPaymentRecordStatus = (status: OrderPaymentStatus): PaymentStatus => {
+    switch (status) {
+        case OrderPaymentStatus.PAID:
+            return PaymentStatus.SUCCESS;
+        case OrderPaymentStatus.FAILED:
+            return PaymentStatus.FAILED;
+        case OrderPaymentStatus.REFUNDED:
+            return PaymentStatus.REFUNDED;
+        default:
+            return PaymentStatus.PENDING;
+    }
+};
+
+const syncCodPaymentRecord = async (
+    order: IOrder,
+    newPaymentStatus: OrderPaymentStatus,
+    session: mongoose.ClientSession
+) => {
+    const mappedStatus = mapOrderPaymentStatusToPaymentRecordStatus(newPaymentStatus);
+    const codTransactionId = `cod_${String(order._id)}`;
+
+    await paymentModel.findOneAndUpdate(
+        { orderId: order._id },
+        {
+            $set: {
+                paymentStatus: mappedStatus,
+                paymentDate: new Date(),
+            },
+            $setOnInsert: {
+                orderId: order._id,
+                transactionId: codTransactionId,
+                paymentGateway: "COD",
+                paymentMethod: order.paymentMethod || "COD",
+                currency: "USD",
+                paidAmount: order.total,
+            },
+        },
+        { upsert: true, session }
+    );
+};
+
+const validateCodPaymentStatusChange = (
+    existingOrder: IOrder,
+    newPaymentStatus: OrderPaymentStatus,
+    effectiveOrderStatus: OrderStatus
+) => {
+    if (!isCodPaymentMethod(existingOrder.paymentMethod)) {
+        throw new AppError(
+            "Manual payment status updates are only allowed for Cash on Delivery (COD) orders. Online payments are updated automatically by Stripe.",
+            StatusCode.BAD_REQUEST
+        );
+    }
+
+    if (
+        newPaymentStatus === OrderPaymentStatus.PAID &&
+        isInactiveOrderStatus(effectiveOrderStatus)
+    ) {
+        throw new AppError(
+            `Cannot mark a ${effectiveOrderStatus} order as paid.`,
+            StatusCode.BAD_REQUEST
+        );
+    }
+
+    const currentPaymentStatus = (existingOrder.paymentStatus || OrderPaymentStatus.PENDING) as SharedOrderPaymentStatus;
+    if (currentPaymentStatus !== newPaymentStatus) {
+        const allowedNext = COD_PAYMENT_TRANSITIONS[currentPaymentStatus] || [];
+        if (!allowedNext.includes(newPaymentStatus as SharedOrderPaymentStatus)) {
+            throw new AppError(
+                `Illegal payment status transition from ${currentPaymentStatus} to ${newPaymentStatus}.`,
+                StatusCode.BAD_REQUEST
+            );
+        }
+    }
 };
 
 const addOrder = async (userId: string | undefined, uuid: string | undefined, orderData: CreateOrderDto) => {
@@ -413,11 +490,21 @@ const updateOrder = async (_id: string, updateData: Partial<IOrder>) => {
                 }
             }
 
+            if (updateData.paymentStatus && updateData.paymentStatus !== existingOrder.paymentStatus) {
+                const effectiveOrderStatus = (safeUpdateData.orderStatus as OrderStatus) || previousStatus;
+                validateCodPaymentStatusChange(existingOrder, updateData.paymentStatus, effectiveOrderStatus);
+                safeUpdateData.paymentStatus = updateData.paymentStatus;
+            }
+
             const updatedOrder = await orderModel.findByIdAndUpdate(_id, safeUpdateData, {
                 returnDocument: "after",
                 runValidators: true,
                 session,
             });
+
+            if (updatedOrder && safeUpdateData.paymentStatus && isCodPaymentMethod(updatedOrder.paymentMethod)) {
+                await syncCodPaymentRecord(updatedOrder, safeUpdateData.paymentStatus as OrderPaymentStatus, session);
+            }
             return { updatedOrder, shouldRefund };
         });
 
@@ -610,12 +697,18 @@ const updateStatus = async (_id: string, newStatus: OrderStatus) => {
                     shouldRefund = true;
                 }
 
+                let codMarkedPaid = false;
                 if (newStatus === OrderStatus.DELIVERED && isCodPaymentMethod(existingOrder.paymentMethod)) {
                     existingOrder.paymentStatus = OrderPaymentStatus.PAID;
+                    codMarkedPaid = true;
                 }
 
                 existingOrder.orderStatus = newStatus;
                 await existingOrder.save({ session });
+
+                if (codMarkedPaid) {
+                    await syncCodPaymentRecord(existingOrder, OrderPaymentStatus.PAID, session);
+                }
             }
 
             return { existingOrder, shouldRefund };
@@ -625,6 +718,30 @@ const updateStatus = async (_id: string, newStatus: OrderStatus) => {
             await processOrderRefund(result.existingOrder);
         }
         return result.existingOrder;
+    } finally {
+        await session.endSession();
+    }
+};
+
+const updatePaymentStatus = async (_id: string, newPaymentStatus: OrderPaymentStatus) => {
+    validateObjectId(_id, "order ID");
+
+    const session = await mongoose.startSession();
+    try {
+        return await executeTransaction(session, async () => {
+            const existingOrder = await orderModel.findOne({ _id, isDeleted: false }).session(session);
+            if (!existingOrder) throw new AppError(MESSAGES.ORDER_NOT_FOUND, StatusCode.NOT_FOUND);
+
+            validateCodPaymentStatusChange(existingOrder, newPaymentStatus, existingOrder.orderStatus);
+
+            if (existingOrder.paymentStatus !== newPaymentStatus) {
+                existingOrder.paymentStatus = newPaymentStatus;
+                await existingOrder.save({ session });
+                await syncCodPaymentRecord(existingOrder, newPaymentStatus, session);
+            }
+
+            return existingOrder;
+        });
     } finally {
         await session.endSession();
     }
@@ -640,5 +757,6 @@ export default {
     cancelOrder,
     softDeleteOrderByUser,
     updateStatus,
+    updatePaymentStatus,
     bulkUpdateStatus,
 };
