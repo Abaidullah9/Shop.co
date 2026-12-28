@@ -20,6 +20,9 @@ import { env } from "../config/env.config";
 
 const SAFE_USER_PROJECTION = "-userPassword -refreshTokens -resetPasswordToken -resetPasswordExpires";
 
+// Precomputed bcrypt hash of a random string, used only for timing equalization on failed logins
+const DUMMY_PASSWORD_HASH = "$2b$12$TdOwed3XFZSggsO1LOC10u1FJPMFzM42gJ8CuD/vZu/2TI7xbUlS.";
+
 const sanitizeUser = (user: IUser) => {
     const obj = user.toObject();
     delete (obj as Record<string, unknown>).userPassword;
@@ -39,7 +42,7 @@ const registerUser = async (userData: CreateUserDto) => {
     const existing = await userModel.findOne({ userEmail: normalizedEmail });
     if (existing) throw new AppError(MESSAGES.USER_ALREADY_EXISTS, StatusCode.CONFLICT);
 
-    const hashedPassword = await bcrypt.hash(userPassword, 10);
+    const hashedPassword = await bcrypt.hash(userPassword, 12);
     const defaultRole = await roleModel.findOne({ roleName: "Customer" });
     if (!defaultRole) throw new AppError(MESSAGES.DEFAULT_ROLE_NOT_FOUND, StatusCode.NOT_FOUND);
 
@@ -73,6 +76,8 @@ const loginUser = async (userEmail: string, userPassword: string) => {
 
     // Constant-shape invalid credentials error to prevent account enumeration
     if (!user) {
+        // Dummy compare so missing-account timing matches wrong-password timing
+        await bcrypt.compare(userPassword, DUMMY_PASSWORD_HASH);
         throw new AppError("Invalid email or password.", StatusCode.UNAUTHORIZED);
     }
 
@@ -110,7 +115,7 @@ const refreshAccessToken = async (refreshToken: string) => {
     if (!refreshToken) throw new AppError(MESSAGES.NO_REFRESH_TOKEN, StatusCode.UNAUTHORIZED);
 
     try {
-        const decoded = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET) as jwt.JwtPayload;
+        const decoded = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET, { algorithms: ["HS256"] }) as jwt.JwtPayload;
 
         const user = await userModel
             .findOne({ _id: decoded.userId, isDeleted: false, userStatus: true })
@@ -152,7 +157,7 @@ const refreshAccessToken = async (refreshToken: string) => {
 const logoutUser = async (refreshToken?: string) => {
     if (refreshToken) {
         try {
-            const decoded = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET) as jwt.JwtPayload;
+            const decoded = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET, { algorithms: ["HS256"] }) as jwt.JwtPayload;
             const hashed = hashToken(refreshToken);
             await userModel.updateOne(
                 { _id: decoded.userId },
@@ -190,7 +195,7 @@ const updateUser = async (
             const isMatch = await bcrypt.compare(currentPassword, user.userPassword);
             if (!isMatch) throw new AppError(MESSAGES.CURRENT_PASSWORD_INCORRECT, StatusCode.BAD_REQUEST);
         }
-        updateData.userPassword = await bcrypt.hash(userPassword, 10);
+        updateData.userPassword = await bcrypt.hash(userPassword, 12);
         // Revoke existing sessions on password change
         updateData.refreshTokens = [];
     }
@@ -357,7 +362,7 @@ const resetPassword = async (token: string, newPassword: string) => {
 
     if (!user) throw new AppError(MESSAGES.INVALID_RESET_TOKEN, StatusCode.BAD_REQUEST);
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
     await userModel.updateOne(
         { _id: user._id },
         {

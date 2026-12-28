@@ -28,7 +28,19 @@ app.set("trust proxy", 1);
 // 1. Security headers
 app.use(
     helmet({
-        contentSecurityPolicy: false,
+        contentSecurityPolicy: {
+            directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'"],
+                styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+                fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+                imgSrc: ["'self'", "data:", "blob:", "https:"],
+                connectSrc: ["'self'"],
+                objectSrc: ["'none'"],
+                frameAncestors: ["'none'"],
+                baseUri: ["'self'"],
+            },
+        },
         crossOriginEmbedderPolicy: false,
     })
 );
@@ -142,6 +154,27 @@ app.get("/health", (_req: Request, res: Response) => {
         timestamp: new Date().toISOString(),
     });
 });
+
+/**
+ * CSRF defense for cookie-authenticated cross-site deployment
+ * (Vercel frontend + Render API use SameSite=None cookies).
+ * Mutating requests carrying an Origin must come from the allowlist.
+ * Requests without an Origin (Stripe webhook, curl, mobile) are not
+ * browser CSRF vectors and are allowed through.
+ */
+const csrfOriginGuard = (req: Request, res: Response, next: NextFunction) => {
+    if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+    const origin = req.headers.origin;
+    if (!origin || isAllowedOrigin(origin)) return next();
+    logger.warn(`Blocked cross-site mutating request from origin: ${origin}`);
+    return res.status(StatusCode.FORBIDDEN).json({
+        success: false,
+        message: "Request origin not allowed.",
+        data: null,
+    });
+};
+
+app.use(csrfOriginGuard);
 
 // API routes with unified rate limiting
 app.use("/api", generalApiLimiter, routes);

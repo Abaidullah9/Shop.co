@@ -196,6 +196,9 @@ const verifyCheckoutSession = async (transactionId: string, userId?: string, uui
 };
 
 const handleWebhook = async (rawBody: Buffer, signature: string) => {
+    if (!env.STRIPE_WEBHOOK_SECRET) {
+        throw new AppError("Stripe webhook is not configured on this deployment.", StatusCode.SERVICE_UNAVAILABLE);
+    }
     const stripe = getStripeClient();
     let event: Stripe.Event;
 

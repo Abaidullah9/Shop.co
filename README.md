@@ -110,5 +110,31 @@ echo "VITE_API_URL=http://localhost:5000/api" > .env
 npm run dev
 ```
 
+## 🚀 Production Deployment (Render + Vercel)
+
+The old Render service (`shop-co-d4py`) was **suspended by Render**, so the
+live frontend loaded but every API call failed. To restore service:
+
+1. **Render:** Unsuspend the old service, or delete it and create a new Web
+   Service from the repo's `render.yaml` Blueprint
+   (Dashboard → New → Blueprint). Set the `sync: false` env vars
+   (`MONGO_URI`, Stripe/Cloudinary/SMTP as needed). `JWT_SECRET` /
+   `JWT_REFRESH_SECRET` are auto-generated (must be ≥32 chars and different).
+   Health check: `/health`.
+2. **Vercel (frontend):** Set Root Directory to `frontend`, and set env var
+   `VITE_API_URL=https://<your-render-service>.onrender.com/api`, then
+   redeploy (the API URL is baked in at build time).
+3. **Backend CORS:** Set `FRONTEND_URL=https://shop-co-rust-phi.vercel.app`
+   (already the Blueprint default) so login cookies work cross-site.
+4. **Seed (optional):** `ADMIN_PASSWORD=... CUSTOMER_PASSWORD=... npm run seed`
+   — the seed wipes the database; it refuses production unless
+   `SEED_CONFIRM=YES`.
+
+Security notes: passwords require ≥8 characters (bcrypt cost 12), auth/csrf
+origin guard + rate limits are always on outside tests, JWTs are HS256-pinned
+15m access / 7d rotating refresh cookies (`httpOnly; Secure; SameSite=None`
+in production), and Strict CSP/security headers are served by both the API
+(helmet) and Vercel (`frontend/vercel.json`).
+
 ---
 *Developed with best practices for real-world scaling and security by Abaidullah.*

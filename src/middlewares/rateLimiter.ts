@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction, RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 
-const isProd = process.env.NODE_ENV === "production";
+const isProd = process.env.NODE_ENV !== "test";
 const passThrough: RequestHandler = (_req: Request, _res: Response, next: NextFunction) => next();
 
 const rateLimitBody = (message: string) => ({

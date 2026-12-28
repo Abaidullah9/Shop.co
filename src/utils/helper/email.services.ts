@@ -4,7 +4,7 @@ import logger from "./logger";
 
 let cachedTransporter: nodemailer.Transporter | null = null;
 
-const createTransporter = async (): Promise<nodemailer.Transporter> => {
+const createTransporter = async (): Promise<nodemailer.Transporter | null> => {
     if (cachedTransporter) return cachedTransporter;
 
     if (env.SMTP_HOST && env.SMTP_PORT && env.SMTP_USER && env.SMTP_PASS) {
@@ -21,7 +21,13 @@ const createTransporter = async (): Promise<nodemailer.Transporter> => {
         return transporter;
     }
 
-    // Generate test SMTP service account from ethereal.email if no real config
+    if (env.NODE_ENV === "production") {
+        // Never send real reset links through a disposable Ethereal test inbox in production.
+        logger.error("[Email] SMTP is not configured in production; email skipped. Set SMTP_HOST/PORT/USER/PASS.");
+        return null;
+    }
+
+    // Generate test SMTP service account from ethereal.email if no real config (dev only)
     const testAccount = await nodemailer.createTestAccount();
     const transporter = nodemailer.createTransport({
         host: "smtp.ethereal.email",
@@ -48,6 +54,7 @@ export const sendOrderConfirmation = async (
 ): Promise<void> => {
     try {
         const transporter = await createTransporter();
+        if (!transporter) return;
         const totalFormatted = Number(orderDetails.total || 0).toFixed(2);
         const info = await transporter.sendMail({
             from: env.SMTP_FROM,
@@ -69,6 +76,7 @@ export const sendOrderConfirmation = async (
 export const sendPasswordReset = async (userEmail: string, resetLink: string): Promise<void> => {
     try {
         const transporter = await createTransporter();
+        if (!transporter) return;
         const info = await transporter.sendMail({
             from: env.SMTP_FROM,
             to: userEmail,
@@ -89,6 +97,7 @@ export const sendPasswordReset = async (userEmail: string, resetLink: string): P
 export const sendAbandonedCartReminder = async (userEmail: string, orderId: string): Promise<void> => {
     try {
         const transporter = await createTransporter();
+        if (!transporter) return;
         const info = await transporter.sendMail({
             from: env.SMTP_FROM,
             to: userEmail,

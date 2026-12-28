@@ -1,10 +1,12 @@
 import { v2 as cloudinary } from 'cloudinary';
 import streamifier from 'streamifier';
+import { AppError } from "./AppError";
+import { StatusCode } from "./constants/enum";
 
 const initCloudinary = () => {
     const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } = process.env;
     if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
-        throw new Error("Missing Cloudinary configuration. Please set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.");
+        throw new AppError("Image uploads are not configured on this deployment.", StatusCode.SERVICE_UNAVAILABLE);
     }
     cloudinary.config({ 
         cloud_name: CLOUDINARY_CLOUD_NAME, 

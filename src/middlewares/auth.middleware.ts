@@ -65,7 +65,7 @@ export const isAuthenticated = catchAsync(async (req: Request, res: Response, ne
 
     let decoded: jwt.JwtPayload;
     try {
-        decoded = jwt.verify(token, env.JWT_SECRET) as jwt.JwtPayload;
+        decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"] }) as jwt.JwtPayload;
     } catch {
         return res.status(StatusCode.UNAUTHORIZED).json({
             success: false,
@@ -97,7 +97,7 @@ export const attachUser = catchAsync(async (req: Request, _res: Response, next: 
     }
 
     try {
-        const decoded = jwt.verify(token, env.JWT_SECRET) as jwt.JwtPayload;
+        const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"] }) as jwt.JwtPayload;
         const loaded = await loadUserAndAdminFlag(String(decoded.userId));
         if (loaded) {
             req.user = loaded.user;

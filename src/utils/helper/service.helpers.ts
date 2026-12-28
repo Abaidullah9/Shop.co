@@ -14,6 +14,9 @@ import logger from "./logger";
 let stripeClient: Stripe | null = null;
 
 export const getStripeClient = (): Stripe => {
+    if (!env.STRIPE_SECRET_KEY) {
+        throw new AppError("Stripe is not configured on this deployment.", StatusCode.SERVICE_UNAVAILABLE);
+    }
     if (!stripeClient) {
         stripeClient = new Stripe(env.STRIPE_SECRET_KEY);
     }

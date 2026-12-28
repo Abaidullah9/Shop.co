@@ -20,7 +20,7 @@ export const registerSchema = z.object({
   body: z.object({
     userName: z.string().trim().min(3, "Username must be at least 3 characters").max(50),
     userEmail: z.string().trim().email("Invalid email address"),
-    userPassword: z.string().min(6, "Password must be at least 6 characters").max(128),
+    userPassword: z.string().min(8, "Password must be at least 8 characters").max(128),
   }),
 });
 export type RegisterInput = z.infer<typeof registerSchema>["body"];
@@ -45,7 +45,7 @@ export const resetPasswordSchema = z.object({
     token: z.string().min(10, "Invalid reset token"),
   }),
   body: z.object({
-    newPassword: z.string().min(6, "Password must be at least 6 characters").max(128),
+    newPassword: z.string().min(8, "Password must be at least 8 characters").max(128),
   }),
 });
 
@@ -320,7 +320,7 @@ export const updateUserSchema = z.object({
     userName: z.string().trim().min(3).max(50).optional(),
     userEmail: z.string().trim().email().optional(),
     phoneNumber: z.string().max(30).optional(),
-    userPassword: z.string().min(6, "Password must be at least 6 characters").max(128).optional(),
+    userPassword: z.string().min(8, "Password must be at least 8 characters").max(128).optional(),
     currentPassword: z.string().min(1).optional(),
   }),
 });
@@ -329,7 +329,7 @@ export const adminUpdateUserSchema = z.object({
   params: z.object({ _id: objectIdSchema }),
   body: z.object({
     userName: z.string().trim().min(3).max(50).optional(),
-    userPassword: z.string().min(6, "Password must be at least 6 characters").max(128).optional(),
+    userPassword: z.string().min(8, "Password must be at least 8 characters").max(128).optional(),
   }),
 });
 

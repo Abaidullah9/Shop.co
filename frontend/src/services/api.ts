@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
-const configuredApiUrl = import.meta.env.VITE_API_URL as string | undefined;
+const configuredApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '');
 
 if (import.meta.env.PROD && !configuredApiUrl) {
   console.error('[api] VITE_API_URL is not configured in production build.');

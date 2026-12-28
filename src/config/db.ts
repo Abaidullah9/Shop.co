@@ -4,7 +4,9 @@ import logger from "../utils/helper/logger";
 
 const connectDB = async (): Promise<void> => {
     try {
-        const connection = await mongoose.connect(env.MONGO_URI.trim());
+        const connection = await mongoose.connect(env.MONGO_URI.trim(), {
+            serverSelectionTimeoutMS: 5000,
+        });
         logger.info(`MongoDB connected: ${connection.connection.host}`);
 
         mongoose.connection.on("error", (err) => {

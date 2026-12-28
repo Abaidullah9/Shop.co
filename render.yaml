@@ -1,0 +1,47 @@
+# Render Blueprint for the Shop.co API.
+# The previous `shop-co-d4py` service was suspended by Render (HTTP 503
+# "Service Suspended"), which took the whole storefront's data layer down.
+# Unsuspend/delete that service, then create a new one from this blueprint:
+#   Render Dashboard -> New -> Blueprint -> pick this repo.
+# Set every `sync: false` secret below in the dashboard, then deploy.
+services:
+  - type: web
+    name: shop-co-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        value: https://shop-co-rust-phi.vercel.app
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # Optional integrations — the API boots and serves browsing/COD
+      # orders without them; the related endpoints return 503 until set.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false

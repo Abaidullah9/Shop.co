@@ -383,8 +383,18 @@ const SIZES_MEN = [
 // ═══════════════════════════════════════════════════════════
 
 async function seed() {
+  // This script wipes every collection. Refuse to run against production
+  // unless explicitly confirmed.
+  if (process.env.NODE_ENV === "production" && process.env.SEED_CONFIRM !== "YES") {
+    throw new Error("Refusing to seed in production. Set SEED_CONFIRM=YES to override.");
+  }
+  const adminPassword = process.env.ADMIN_PASSWORD || crypto.randomBytes(12).toString("base64url");
+  const customerPassword = process.env.CUSTOMER_PASSWORD || crypto.randomBytes(12).toString("base64url");
+  if (process.env.NODE_ENV === "production" && (!process.env.ADMIN_PASSWORD || !process.env.CUSTOMER_PASSWORD)) {
+    throw new Error("ADMIN_PASSWORD and CUSTOMER_PASSWORD env vars are required in production.");
+  }
   const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/Ecommerce-1";
-  console.log(`🔗 Connecting to ${MONGO_URI}...`);
+  console.log("🔗 Connecting to MongoDB...");
   await mongoose.connect(MONGO_URI);
   console.log("✅ Connected to MongoDB\n");
 
@@ -437,7 +447,8 @@ async function seed() {
 
   // ── 3. Users ──
   console.log("👤 Creating users...");
-  const pw = await bcrypt.hash("password123", 10);
+  const pw = await bcrypt.hash(adminPassword, 12);
+  const customerPw = await bcrypt.hash(customerPassword, 12);
   const adminUser = await User.create({
     userName: "Admin",
     userEmail: "admin@test.com",
@@ -447,11 +458,11 @@ async function seed() {
   const customerUser = await User.create({
     userName: "John Smith",
     userEmail: "john@test.com",
-    userPassword: pw,
+    userPassword: customerPw,
     userRole: customerRole._id,
   });
-  console.log(`✅ Admin: admin@test.com / password123`);
-  console.log(`✅ Customer: john@test.com / password123\n`);
+  console.log(`✅ Admin: admin@test.com / ${adminPassword}`);
+  console.log(`✅ Customer: john@test.com / ${customerPassword}\n`);
 
   // ── 4. Shipping Address ──
   const address = await ShippingAddress.create({
@@ -783,8 +794,8 @@ async function seed() {
   console.log(`  Coupons:      ${coupons.length}`);
   console.log(`  Sales:        3`);
   console.log("");
-  console.log(`  Admin:       admin@test.com / password123`);
-  console.log(`  Customer:    john@test.com / password123`);
+  console.log(`  Admin:       admin@test.com / ${adminPassword}`);
+  console.log(`  Customer:    john@test.com / ${customerPassword}`);
   console.log("═══════════════════════════════════════════\n");
 
   await mongoose.disconnect();

@@ -20,32 +20,34 @@ const envSchema = z.object({
         .default(isTest ? "mongodb://127.0.0.1:27017/shopco_test" : (undefined as unknown as string)),
     JWT_SECRET: z
         .string()
-        .min(1, "JWT_SECRET is required")
+        .min(isTest ? 1 : 32, "JWT_SECRET must be at least 32 characters in production")
         .default(isTest ? "test_jwt_secret_minimum_length_value" : (undefined as unknown as string)),
     JWT_REFRESH_SECRET: z
         .string()
-        .min(1, "JWT_REFRESH_SECRET is required")
+        .min(isTest ? 1 : 32, "JWT_REFRESH_SECRET must be at least 32 characters in production")
         .default(isTest ? "test_jwt_refresh_secret_minimum_length" : (undefined as unknown as string)),
-    STRIPE_SECRET_KEY: z
-        .string()
-        .min(1, "STRIPE_SECRET_KEY is required")
-        .default(isTest ? "sk_test_placeholder" : (undefined as unknown as string)),
-    STRIPE_WEBHOOK_SECRET: z
-        .string()
-        .min(1, "STRIPE_WEBHOOK_SECRET is required")
-        .default(isTest ? "whsec_test_placeholder" : (undefined as unknown as string)),
-    CLOUDINARY_CLOUD_NAME: z
-        .string()
-        .min(1, "CLOUDINARY_CLOUD_NAME is required")
-        .default(isTest ? "test_cloud" : (undefined as unknown as string)),
-    CLOUDINARY_API_KEY: z
-        .string()
-        .min(1, "CLOUDINARY_API_KEY is required")
-        .default(isTest ? "test_key" : (undefined as unknown as string)),
-    CLOUDINARY_API_SECRET: z
-        .string()
-        .min(1, "CLOUDINARY_API_SECRET is required")
-        .default(isTest ? "test_secret" : (undefined as unknown as string)),
+    // Optional integrations: the API must still boot (browse/COD orders) when
+    // Stripe/Cloudinary are not configured. Endpoints needing them return 503.
+    STRIPE_SECRET_KEY: z.preprocess(
+        emptyToUndefined,
+        z.string().min(1).optional()
+    ),
+    STRIPE_WEBHOOK_SECRET: z.preprocess(
+        emptyToUndefined,
+        z.string().min(1).optional()
+    ),
+    CLOUDINARY_CLOUD_NAME: z.preprocess(
+        emptyToUndefined,
+        z.string().min(1).optional()
+    ),
+    CLOUDINARY_API_KEY: z.preprocess(
+        emptyToUndefined,
+        z.string().min(1).optional()
+    ),
+    CLOUDINARY_API_SECRET: z.preprocess(
+        emptyToUndefined,
+        z.string().min(1).optional()
+    ),
     FRONTEND_URL: z.string().url().default("http://localhost:5173"),
     ALLOWED_ORIGINS: z.preprocess(emptyToUndefined, z.string().optional()),
     APP_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
@@ -60,7 +62,24 @@ const envSchema = z.object({
     SMTP_FROM: z.string().default('"Shop.co" <no-reply@shop.co>'),
 });
 
-const _env = envSchema.safeParse(process.env);
+const envSchemaWithSecretsGuard = envSchema.superRefine((data, ctx) => {
+    if (!isTest && /replace_with|placeholder|changeme/i.test(data.JWT_SECRET + data.JWT_REFRESH_SECRET)) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["JWT_SECRET"],
+            message: "JWT secrets still contain placeholder values — generate real secrets (openssl rand -hex 32)",
+        });
+    }
+    if (data.JWT_SECRET === data.JWT_REFRESH_SECRET) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["JWT_REFRESH_SECRET"],
+            message: "JWT_REFRESH_SECRET must differ from JWT_SECRET",
+        });
+    }
+});
+
+const _env = envSchemaWithSecretsGuard.safeParse(process.env);
 
 if (!_env.success) {
     console.error("Invalid environment variables:", _env.error.flatten().fieldErrors);
