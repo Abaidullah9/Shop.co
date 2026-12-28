@@ -9,7 +9,7 @@ services:
     name: shop-co-api
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run build
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm run start:prod
     healthCheckPath: /health
     envVars:
